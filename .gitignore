@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 .venv/
 *.db
+# ローカル開発用の static シンボリックリンク（switchbot-frontend/dist を指す）
+switchbot-dashboard/switchbot-backend/static
+switchbot-dashboard/switchbot-backend/backups/

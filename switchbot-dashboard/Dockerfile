@@ -1,4 +1,18 @@
-# Build and run backend (serves frontend static files)
+# ---- ステージ1: フロントエンド（Vite + React）のビルド ----
+FROM node:22-slim AS frontend
+WORKDIR /frontend
+
+# 依存関係のみ先にコピーしてレイヤーキャッシュを効かせる
+COPY switchbot-frontend/package.json switchbot-frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+COPY switchbot-frontend/ ./
+# API のベースURL。未指定なら同一オリジン（このコンテナの FastAPI）を参照する
+ARG VITE_API_URL=""
+ENV VITE_API_URL=${VITE_API_URL}
+RUN npm run build
+
+# ---- ステージ2: バックエンド（FastAPI）がビルド済みフロントエンドを配信する ----
 FROM python:3.12-slim
 WORKDIR /app
 
@@ -14,8 +28,8 @@ RUN poetry config virtualenvs.create true && \
 # Copy backend application code
 COPY switchbot-backend/app/ ./app/
 
-# Copy frontend to root: served at /
-COPY switchbot-frontend/ ./static/
+# vite build の成果物（dist/）を static/ として配置し、/ で配信する
+COPY --from=frontend /frontend/dist/ ./static/
 
 EXPOSE 8000
 

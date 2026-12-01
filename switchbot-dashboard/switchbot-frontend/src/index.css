@@ -1,0 +1,151 @@
+/*
+ * テーマ定義。<html data-theme="light|dark"> の値で切り替える。
+ * data-theme は src/theme/theme.ts（および index.html のインラインスクリプト）が
+ * ユーザー選択（light / dark / system）と prefers-color-scheme から決定する。
+ */
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+
+  --color-bg: #f3f6fb;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f6f8fc;
+  --color-navbar-bg: #ffffff;
+  --color-border: #dde4ee;
+  --color-border-strong: #c3cddb;
+  --color-text: #1f2937;
+  --color-text-muted: #6b7280;
+  --color-tag-bg: #eef1f6;
+  --color-focus: #60a5fa;
+
+  --color-primary: #2563eb;
+  --color-primary-hover: #1d4ed8;
+  --color-primary-soft: #e8f0fe;
+  --color-primary-contrast: #ffffff;
+
+  --color-success: #16a34a;
+  --color-danger: #dc2626;
+
+  --color-info-bg: #e8f1fd;
+  --color-info-border: #bcd4f6;
+  --color-info-text: #1e4f8f;
+  --color-warning-bg: #fcf8e3;
+  --color-warning-border: #f0ad4e;
+  --color-warning-strong: #e8952c;
+  --color-warning-text: #8a6d3b;
+  --color-danger-bg: #fdecec;
+  --color-danger-border: #f3b9b9;
+  --color-danger-text: #a12a2a;
+
+  --color-badge-temperature: #d9534f;
+  --color-badge-humidity: #2b8fd6;
+  --color-badge-battery: #3f9b4b;
+
+  /* チャート（MeterChart が実行時に読み取る） */
+  --chart-line: #d9534f;
+  --chart-fill: rgba(217, 83, 79, 0.15);
+  --chart-point-hover: #5bc0de;
+  --chart-grid: rgba(0, 0, 0, 0.05);
+  --chart-text: #777777;
+
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --navbar-height: 56px;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-bg: #0f172a;
+  --color-surface: #1e293b;
+  --color-surface-muted: #18233a;
+  --color-navbar-bg: #111c33;
+  --color-border: #2c3a52;
+  --color-border-strong: #3d4d68;
+  --color-text: #e2e8f0;
+  --color-text-muted: #94a3b8;
+  --color-tag-bg: #2c3a52;
+  --color-focus: #60a5fa;
+
+  --color-primary: #3b82f6;
+  --color-primary-hover: #60a5fa;
+  --color-primary-soft: rgba(59, 130, 246, 0.18);
+  --color-primary-contrast: #ffffff;
+
+  --color-success: #22a55a;
+  --color-danger: #e5484d;
+
+  --color-info-bg: rgba(59, 130, 246, 0.12);
+  --color-info-border: rgba(96, 165, 250, 0.35);
+  --color-info-text: #a9c8f5;
+  --color-warning-bg: rgba(240, 173, 78, 0.1);
+  --color-warning-border: rgba(240, 173, 78, 0.55);
+  --color-warning-strong: #c27a1a;
+  --color-warning-text: #f3c77a;
+  --color-danger-bg: rgba(229, 72, 77, 0.12);
+  --color-danger-border: rgba(229, 72, 77, 0.45);
+  --color-danger-text: #f6a6a8;
+
+  --color-badge-temperature: #d9534f;
+  --color-badge-humidity: #2b7fc4;
+  --color-badge-battery: #2f8a3c;
+
+  --chart-line: #ef6f6b;
+  --chart-fill: rgba(239, 111, 107, 0.18);
+  --chart-point-hover: #5bc0de;
+  --chart-grid: rgba(255, 255, 255, 0.08);
+  --chart-text: #94a3b8;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+}
+
+body {
+  min-height: 100vh;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family:
+    system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', Meiryo, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
+
+/* メーターカードのグリッド（旧実装の col-sm-6 / col-md-4 相当） */
+.meter-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+@media (min-width: 768px) {
+  .meter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 992px) {
+  .meter-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body {
+    transition: none;
+  }
+}

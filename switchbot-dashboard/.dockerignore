@@ -1,0 +1,12 @@
+# ビルドコンテキストから除外（ローカルの依存・成果物・DB をイメージに混入させない）
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/*.pyc
+**/*.db
+**/.env
+**/.env.*
+!**/.env.example
+switchbot-backend/static
+switchbot-backend/backups

@@ -836,14 +836,17 @@ async def backup_database():
                         background=BackgroundTask(os.remove, snapshot_path))
 
 
-# Serve frontend static files if the static directory exists.
-# Layout under static/:
-#   index.html              -> frontend served at "/"
+# static/ ディレクトリが存在する場合はフロントエンドを配信する。
+# static/ には switchbot-frontend の `vite build` 成果物（dist/）を配置する:
+#   index.html              -> "/" で配信（SPA のため未知のパスも index.html を返す）
+#   assets/*                -> Vite がハッシュ付きファイル名で出力する JS / CSS
+#   favicon.svg 等          -> public/ からコピーされる静的ファイル
+# Docker ではビルドステージから dist/ をコピーし、ローカルでは dist/ へのシンボリックリンクを張る。
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 if STATIC_DIR.is_dir():
     @app.get("/{full_path:path}")
     async def serve_spa(request: Request, full_path: str):
-        """Serve the frontend at root."""
+        """ビルド済みフロントエンドをルートで配信する。"""
         file_path = (STATIC_DIR / full_path).resolve()
         if not file_path.is_relative_to(STATIC_DIR.resolve()):
             return FileResponse(STATIC_DIR / "index.html")

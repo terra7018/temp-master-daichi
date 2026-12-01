@@ -4,7 +4,8 @@ A fullstack web dashboard to monitor temperature readings from SwitchBot Meter d
 
 ## Features
 
-- Temperature charts for all SwitchBot Meter devices using Recharts
+- Temperature charts for all SwitchBot Meter devices using Chart.js (react-chartjs-2)
+- Light / Dark / System theme switching
 - Time scale switching (hour/day/month/year)
 - Auto-refresh every 30 seconds (frontend) with background data collection every 2 minutes (backend)
 - Rate limiting protection with exponential backoff
@@ -41,27 +42,31 @@ A fullstack web dashboard to monitor temperature readings from SwitchBot Meter d
 
 ### Frontend
 
-1. Navigate to the frontend directory:
+フロントエンドは Vite + React 18 + TypeScript で構成されている。詳細は `switchbot-frontend/README.md` を参照。
+
+1. フロントエンドのディレクトリへ移動する:
    ```bash
    cd switchbot-frontend
    ```
 
-2. Install dependencies:
+2. 依存関係をインストールする:
    ```bash
    npm install
    ```
 
-3. Copy `.env.example` to `.env`:
+3. 必要に応じて `.env.example` を `.env` にコピーする（`VITE_API_URL` 未設定時は `/api` をローカルのバックエンドへプロキシする）:
    ```bash
    cp .env.example .env
    ```
 
-4. Start the development server:
+4. 開発サーバーを起動する:
    ```bash
    npm run dev
    ```
 
-5. Open http://localhost:5173 in your browser
+5. ブラウザで http://localhost:5173 を開く
+
+本番（Fly.io）では `Dockerfile` のビルドステージで `npm run build` を実行し、生成された `dist/` を FastAPI が `/` で配信する。
 
 ## API Endpoints
 
@@ -69,6 +74,7 @@ A fullstack web dashboard to monitor temperature readings from SwitchBot Meter d
 - `GET /api/meters/{device_id}/history` - Returns temperature history with time_scale parameter
 - `POST /api/meters/refresh` - Triggers immediate data collection
 - `GET /api/status` - Returns backend status and configuration
+- `GET /api/backup` - Downloads a snapshot of the SQLite database
 
 ## Notes
 
