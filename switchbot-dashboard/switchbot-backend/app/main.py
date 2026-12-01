@@ -820,20 +820,67 @@ async def import_data(data: ImportData):
 
 
 BACKUP_DIR = os.getenv("BACKUP_DIR", os.path.join(os.path.dirname(os.path.abspath(DB_PATH)), "backups"))
+# 送信途中の切断などで削除されずに残ったスナップショットを掃除するまでの猶予（秒）
+BACKUP_STALE_SECONDS = 600
+
+_backup_lock = asyncio.Lock()
+
+
+def _require_backup_token(request: Request) -> None:
+    """/api/backup 専用の Bearer トークン（環境変数 BACKUP_API_TOKEN）を検証する。"""
+    expected = os.getenv("BACKUP_API_TOKEN", "")
+    if not expected:
+        # トークン未設定時は安全側に倒してエンドポイントを無効化する
+        raise HTTPException(status_code=503, detail="Backup endpoint is disabled")
+    scheme, _, provided = request.headers.get("Authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not provided.strip():
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication required",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if not hmac.compare_digest(provided.strip().encode(), expected.encode()):
+        raise HTTPException(status_code=403, detail="Invalid backup token")
+
+
+def _remove_file_quietly(path: str) -> None:
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+
+
+def _cleanup_stale_snapshots() -> None:
+    cutoff = time.time() - BACKUP_STALE_SECONDS
+    for entry in Path(BACKUP_DIR).glob("switchbot_backup_*.db"):
+        try:
+            if entry.stat().st_mtime < cutoff:
+                entry.unlink()
+        except FileNotFoundError:
+            pass
 
 
 @app.get("/api/backup")
-async def backup_database():
+async def backup_database(request: Request):
     """Download a consistent snapshot of the SQLite database."""
+    _require_backup_token(request)
     if not os.path.exists(DB_PATH):
         raise HTTPException(status_code=404, detail="Database file not found")
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    filename = f"switchbot_backup_{timestamp}.db"
+    filename = f"switchbot_backup_{timestamp}_{uuid.uuid4().hex[:8]}.db"
     snapshot_path = os.path.join(BACKUP_DIR, filename)
-    async with aiosqlite.connect(DB_PATH) as src, aiosqlite.connect(snapshot_path) as dst:
-        await src.backup(dst)
+    # 同時実行によるディスク/IO 圧迫を防ぐため、スナップショット作成は直列化する
+    async with _backup_lock:
+        os.makedirs(BACKUP_DIR, exist_ok=True)
+        _cleanup_stale_snapshots()
+        try:
+            async with aiosqlite.connect(DB_PATH) as src, aiosqlite.connect(snapshot_path) as dst:
+                await src.backup(dst)
+        except Exception:
+            _remove_file_quietly(snapshot_path)
+            raise
     return FileResponse(path=snapshot_path, filename=filename, media_type="application/x-sqlite3",
-                        background=BackgroundTask(os.remove, snapshot_path))
+                        background=BackgroundTask(_remove_file_quietly, snapshot_path))
 
 
 # Serve frontend static files if the static directory exists.

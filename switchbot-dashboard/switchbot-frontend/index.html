@@ -173,6 +173,31 @@
   </div>
 
   <!-- jQuery 1.12.x -->
+  <!-- Backup Token Modal -->
+  <div class="modal fade" id="backup-token-modal" tabindex="-1" role="dialog" aria-labelledby="backup-token-title">
+    <div class="modal-dialog modal-sm" role="document">
+      <div class="modal-content">
+        <form id="backup-token-form" autocomplete="off">
+          <div class="modal-header">
+            <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+            <h4 class="modal-title" id="backup-token-title">Download Backup</h4>
+          </div>
+          <div class="modal-body">
+            <div class="form-group">
+              <label for="backup-token-input">Backup API Token</label>
+              <input type="password" id="backup-token-input" class="form-control" autocomplete="off" required>
+            </div>
+            <div id="backup-token-error" class="alert alert-danger" style="display: none; margin-bottom: 0;"></div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+            <button type="submit" id="backup-token-submit" class="btn btn-primary">Download</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/1.12.4/jquery.min.js"></script>
 
   <!-- Bootstrap 3.3.7 JS -->
@@ -663,16 +688,60 @@
         });
       });
 
+      // バックアップ用トークンは永続化せず、ダウンロードの都度入力してもらう
+      var $backupModal = $('#backup-token-modal');
+      var $backupToken = $('#backup-token-input');
+      var $backupError = $('#backup-token-error');
+      var $backupSubmit = $('#backup-token-submit');
+
       $('#btn-backup').click(function() {
-        var $btn = $(this);
+        $backupToken.val('');
+        $backupError.hide().text('');
+        $backupModal.modal('show');
+      });
+
+      $backupModal.on('shown.bs.modal', function() {
+        $backupToken.trigger('focus');
+      });
+
+      $backupModal.on('hidden.bs.modal', function() {
+        $backupToken.val('');
+      });
+
+      function backupErrorMessage(status, rid) {
+        var msg;
+        if (status === 401 || status === 403) {
+          msg = 'Invalid backup token. Please check the token and try again.';
+        } else if (status === 503) {
+          msg = 'Backup is disabled on the server (BACKUP_API_TOKEN is not configured).';
+        } else {
+          msg = 'Failed to download backup (HTTP ' + status + ').';
+        }
+        return msg + (rid ? ' Request ID: ' + rid : '');
+      }
+
+      $('#backup-token-form').submit(function(e) {
+        e.preventDefault();
+        var token = $backupToken.val().trim();
+        if (!token) {
+          $backupError.text('Please enter the backup token.').show();
+          return;
+        }
+        var $btn = $('#btn-backup');
         $btn.prop('disabled', true).text('Downloading...');
-        fetch('/api/backup').then(function(res) {
+        $backupSubmit.prop('disabled', true);
+        $backupError.hide().text('');
+        fetch('/api/backup', {
+          headers: { 'Authorization': 'Bearer ' + token },
+          cache: 'no-store'
+        }).then(function(res) {
           if (!res.ok) {
             return res.json().then(function(data) {
-              var rid = data && data.request_id;
-              showError('Failed to download backup (HTTP ' + res.status + ').' + (rid ? ' Request ID: ' + rid : ''));
+              return data && data.request_id;
             }, function() {
-              showError('Failed to download backup (HTTP ' + res.status + ').');
+              return null;
+            }).then(function(rid) {
+              $backupError.text(backupErrorMessage(res.status, rid)).show();
             });
           }
           var disposition = res.headers.get('Content-Disposition') || '';
@@ -687,11 +756,14 @@
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
+            $backupModal.modal('hide');
           });
         }).catch(function(err) {
-          showError('Failed to download backup: ' + err);
+          $backupError.text('Failed to download backup: ' + err).show();
         }).finally(function() {
+          token = null;
           $btn.prop('disabled', false).text('Download Backup');
+          $backupSubmit.prop('disabled', false);
         });
       });
     });
