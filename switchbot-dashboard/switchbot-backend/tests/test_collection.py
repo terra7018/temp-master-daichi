@@ -338,3 +338,44 @@ class TestCollectData:
                 assert data_store.devices["device-002"].current_temperature == 26.0
         finally:
             main_module.DB_PATH = original_db_path
+
+    async def test_collect_data_skips_imported_only_devices(self, reset_data_store, temp_db_path):
+        original_db_path = main_module.DB_PATH
+        main_module.DB_PATH = temp_db_path
+
+        try:
+            await init_database()
+
+            # インポート等で data_store に存在するが SwitchBot API には存在しないデバイス
+            data_store.devices["imported-only-001"] = MeterDevice(
+                device_id="imported-only-001",
+                device_name="Imported Device",
+                device_type="Meter",
+                current_temperature=22.0,
+            )
+            data_store.history["imported-only-001"] = []
+
+            mock_devices = [
+                MeterDevice(device_id="device-001", device_name="Real Meter", device_type="Meter"),
+            ]
+
+            called_ids = []
+
+            async def mock_fetch_status(device_id):
+                called_ids.append(device_id)
+                return {"temperature": 25.0, "humidity": 60, "battery": 85}
+
+            with patch.object(main_module, "SWITCHBOT_TOKEN", "test-token"), \
+                 patch.object(main_module, "SWITCHBOT_SECRET", "test-secret"), \
+                 patch("app.main.fetch_devices", new_callable=AsyncMock) as mock_fetch_devices, \
+                 patch("app.main.fetch_device_status", side_effect=mock_fetch_status):
+
+                mock_fetch_devices.return_value = mock_devices
+
+                await collect_data()
+
+                assert called_ids == ["device-001"]
+                assert "imported-only-001" in data_store.devices
+                assert data_store.devices["imported-only-001"].current_temperature == 22.0
+        finally:
+            main_module.DB_PATH = original_db_path

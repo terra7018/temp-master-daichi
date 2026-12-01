@@ -321,6 +321,22 @@ class TestFetchDeviceStatus:
             
             assert exc_info.value.status_code == 500
 
+    async def test_fetch_device_status_escapes_device_id_in_url(
+        self, reset_data_store, sample_switchbot_status_response
+    ):
+        with patch.object(main_module, "SWITCHBOT_TOKEN", "test-token"), \
+             patch.object(main_module, "SWITCHBOT_SECRET", "test-secret"), \
+             patch("app.main.call_switchbot_api", new_callable=AsyncMock) as mock_api:
+            mock_api.return_value = sample_switchbot_status_response
+
+            malicious_id = "../scenes?x=1#"
+            await fetch_device_status(malicious_id)
+
+            mock_api.assert_awaited_once_with(
+                "/devices/..%2Fscenes%3Fx%3D1%23/status",
+                device_id=malicious_id,
+            )
+
 
 class TestMeterDeviceTypes:
     def test_meter_device_types_contains_expected_types(self):

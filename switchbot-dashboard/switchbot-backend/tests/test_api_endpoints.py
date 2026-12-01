@@ -350,7 +350,170 @@ class TestGetStatusEndpoint:
 
 
 class TestImportDataEndpoint:
-    async def test_import_data_creates_devices(self, client, reset_data_store, temp_db_path):
+    IMPORT_TOKEN = "test-import-secret-token"
+    AUTH_HEADERS = {"Authorization": f"Bearer {IMPORT_TOKEN}"}
+
+    async def test_import_data_disabled_when_token_unset(self, client, reset_data_store, monkeypatch):
+        monkeypatch.delenv("IMPORT_API_TOKEN", raising=False)
+        import_data = {
+            "devices": [
+                {
+                    "device_id": "device-001",
+                    "device_name": "Imported Meter",
+                    "device_type": "Meter",
+                    "readings": [],
+                }
+            ]
+        }
+
+        response = client.post("/api/import", json=import_data, headers=self.AUTH_HEADERS)
+
+        assert response.status_code == 503
+        assert "device-001" not in data_store.devices
+
+    async def test_import_data_requires_auth_header(self, client, reset_data_store, monkeypatch):
+        monkeypatch.setenv("IMPORT_API_TOKEN", self.IMPORT_TOKEN)
+        import_data = {"devices": []}
+
+        response = client.post("/api/import", json=import_data)
+
+        assert response.status_code == 401
+        assert response.headers.get("www-authenticate") == "Bearer"
+
+    async def test_import_data_rejects_invalid_auth_scheme(self, client, reset_data_store, monkeypatch):
+        monkeypatch.setenv("IMPORT_API_TOKEN", self.IMPORT_TOKEN)
+        import_data = {"devices": []}
+
+        response = client.post(
+            "/api/import",
+            json=import_data,
+            headers={"Authorization": f"Basic {self.IMPORT_TOKEN}"},
+        )
+
+        assert response.status_code == 401
+
+    async def test_import_data_rejects_wrong_token(self, client, reset_data_store, monkeypatch):
+        monkeypatch.setenv("IMPORT_API_TOKEN", self.IMPORT_TOKEN)
+        import_data = {
+            "devices": [
+                {
+                    "device_id": "device-001",
+                    "device_name": "Imported Meter",
+                    "device_type": "Meter",
+                    "readings": [],
+                }
+            ]
+        }
+
+        response = client.post(
+            "/api/import",
+            json=import_data,
+            headers={"Authorization": "Bearer wrong-token"},
+        )
+
+        assert response.status_code == 401
+        assert "device-001" not in data_store.devices
+
+    @pytest.mark.parametrize(
+        "invalid_device_id",
+        [
+            "../scenes?x=1#",
+            "device/001",
+            "device..001",
+            "",
+            "-device-001",
+            "a" * 65,
+            "device 001",
+        ],
+    )
+    async def test_import_data_rejects_invalid_device_id(
+        self, client, reset_data_store, monkeypatch, invalid_device_id
+    ):
+        monkeypatch.setenv("IMPORT_API_TOKEN", self.IMPORT_TOKEN)
+        import_data = {
+            "devices": [
+                {
+                    "device_id": invalid_device_id,
+                    "device_name": "Bad Meter",
+                    "device_type": "Meter",
+                    "readings": [],
+                }
+            ]
+        }
+
+        response = client.post("/api/import", json=import_data, headers=self.AUTH_HEADERS)
+
+        assert response.status_code == 422
+        assert invalid_device_id not in data_store.devices
+
+    async def test_import_data_rejects_too_many_devices(self, client, reset_data_store, monkeypatch):
+        monkeypatch.setenv("IMPORT_API_TOKEN", self.IMPORT_TOKEN)
+        devices = [
+            {
+                "device_id": f"device-{i:04d}",
+                "device_name": f"Meter {i}",
+                "device_type": "Meter",
+                "readings": [],
+            }
+            for i in range(main_module.MAX_IMPORT_DEVICES + 1)
+        ]
+
+        response = client.post("/api/import", json={"devices": devices}, headers=self.AUTH_HEADERS)
+
+        assert response.status_code == 422
+
+    async def test_import_data_rejects_too_many_readings_per_device(
+        self, client, reset_data_store, monkeypatch
+    ):
+        monkeypatch.setenv("IMPORT_API_TOKEN", self.IMPORT_TOKEN)
+        reading = {
+            "timestamp": "2024-01-01T12:00:00Z",
+            "temperature": 25.0,
+            "humidity": 60,
+        }
+        import_data = {
+            "devices": [
+                {
+                    "device_id": "device-001",
+                    "device_name": "Meter 1",
+                    "device_type": "Meter",
+                    "readings": [reading] * (main_module.MAX_IMPORT_READINGS_PER_DEVICE + 1),
+                }
+            ]
+        }
+
+        response = client.post("/api/import", json=import_data, headers=self.AUTH_HEADERS)
+
+        assert response.status_code == 422
+
+    async def test_import_data_rejects_too_many_total_readings(
+        self, client, reset_data_store, monkeypatch
+    ):
+        monkeypatch.setenv("IMPORT_API_TOKEN", self.IMPORT_TOKEN)
+        reading = {
+            "timestamp": "2024-01-01T12:00:00Z",
+            "temperature": 25.0,
+            "humidity": 60,
+        }
+        # 1デバイスあたり上限以下だが合計上限を超えるデータ
+        per_device = main_module.MAX_IMPORT_READINGS_PER_DEVICE
+        num_devices = (main_module.MAX_IMPORT_TOTAL_READINGS // per_device) + 1
+        devices = [
+            {
+                "device_id": f"device-{i:04d}",
+                "device_name": f"Meter {i}",
+                "device_type": "Meter",
+                "readings": [reading] * per_device,
+            }
+            for i in range(num_devices)
+        ]
+
+        response = client.post("/api/import", json={"devices": devices}, headers=self.AUTH_HEADERS)
+
+        assert response.status_code == 422
+
+    async def test_import_data_creates_devices(self, client, reset_data_store, temp_db_path, monkeypatch):
+        monkeypatch.setenv("IMPORT_API_TOKEN", self.IMPORT_TOKEN)
         original_db_path = main_module.DB_PATH
         main_module.DB_PATH = temp_db_path
         
@@ -372,7 +535,7 @@ class TestImportDataEndpoint:
                 ]
             }
             
-            response = client.post("/api/import", json=import_data)
+            response = client.post("/api/import", json=import_data, headers=self.AUTH_HEADERS)
             
             assert response.status_code == 200
             data = response.json()
@@ -385,7 +548,8 @@ class TestImportDataEndpoint:
         finally:
             main_module.DB_PATH = original_db_path
 
-    async def test_import_data_creates_readings(self, client, reset_data_store, temp_db_path):
+    async def test_import_data_creates_readings(self, client, reset_data_store, temp_db_path, monkeypatch):
+        monkeypatch.setenv("IMPORT_API_TOKEN", self.IMPORT_TOKEN)
         original_db_path = main_module.DB_PATH
         main_module.DB_PATH = temp_db_path
         
@@ -416,7 +580,7 @@ class TestImportDataEndpoint:
                 ]
             }
             
-            response = client.post("/api/import", json=import_data)
+            response = client.post("/api/import", json=import_data, headers=self.AUTH_HEADERS)
             
             assert response.status_code == 200
             data = response.json()
@@ -425,7 +589,8 @@ class TestImportDataEndpoint:
         finally:
             main_module.DB_PATH = original_db_path
 
-    async def test_import_data_multiple_devices(self, client, reset_data_store, temp_db_path):
+    async def test_import_data_multiple_devices(self, client, reset_data_store, temp_db_path, monkeypatch):
+        monkeypatch.setenv("IMPORT_API_TOKEN", self.IMPORT_TOKEN)
         original_db_path = main_module.DB_PATH
         main_module.DB_PATH = temp_db_path
         
@@ -449,7 +614,7 @@ class TestImportDataEndpoint:
                 ]
             }
             
-            response = client.post("/api/import", json=import_data)
+            response = client.post("/api/import", json=import_data, headers=self.AUTH_HEADERS)
             
             assert response.status_code == 200
             data = response.json()
@@ -460,10 +625,11 @@ class TestImportDataEndpoint:
         finally:
             main_module.DB_PATH = original_db_path
 
-    def test_import_data_empty_devices(self, client, reset_data_store):
+    def test_import_data_empty_devices(self, client, reset_data_store, monkeypatch):
+        monkeypatch.setenv("IMPORT_API_TOKEN", self.IMPORT_TOKEN)
         import_data = {"devices": []}
         
-        response = client.post("/api/import", json=import_data)
+        response = client.post("/api/import", json=import_data, headers=self.AUTH_HEADERS)
         
         assert response.status_code == 200
         data = response.json()

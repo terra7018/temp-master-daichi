@@ -4,22 +4,24 @@ import hashlib
 import hmac
 import logging
 import os
+import re
 import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Optional
+from urllib.parse import quote
 
 import aiosqlite
 import httpx
 from dotenv import load_dotenv
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator, model_validator
 from starlette.background import BackgroundTask
 
 from app.alerts import post_error_alert
@@ -499,7 +501,8 @@ async def fetch_devices() -> list[MeterDevice]:
 
 
 async def fetch_device_status(device_id: str) -> dict:
-    response = await call_switchbot_api(f"/devices/{device_id}/status", device_id=device_id)
+    encoded_device_id = quote(device_id, safe="")
+    response = await call_switchbot_api(f"/devices/{encoded_device_id}/status", device_id=device_id)
     
     if response.get("statusCode") != 100:
         raise HTTPException(
@@ -525,7 +528,9 @@ async def collect_data():
                 data_store.devices[device.device_id].device_name = device.device_name
                 data_store.devices[device.device_id].device_type = device.device_type
         
-        for device_id in list(data_store.devices.keys()):
+        # SwitchBot API から取得した実在デバイスのみステータスを収集する
+        target_device_ids = list(dict.fromkeys(d.device_id for d in devices if d.device_id))
+        for device_id in target_device_ids:
             try:
                 status = await fetch_device_status(device_id)
                 
@@ -752,6 +757,38 @@ async def get_latency_stats_endpoint(
     return stats
 
 
+DEVICE_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+MAX_IMPORT_DEVICES = 100
+MAX_IMPORT_READINGS_PER_DEVICE = 10000
+MAX_IMPORT_TOTAL_READINGS = 50000
+
+
+def verify_import_token(request: Request) -> None:
+    """インポート API 専用の Bearer トークン認証を検証する。"""
+    expected_token = os.getenv("IMPORT_API_TOKEN", "")
+    if not expected_token:
+        raise HTTPException(
+            status_code=503,
+            detail="Import endpoint is disabled",
+        )
+
+    auth_header = request.headers.get("authorization", "")
+    parts = auth_header.split(" ", 1)
+    if len(parts) != 2 or parts[0].lower() != "bearer" or not parts[1]:
+        raise HTTPException(
+            status_code=401,
+            detail="Unauthorized",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if not hmac.compare_digest(parts[1].encode("utf-8"), expected_token.encode("utf-8")):
+        raise HTTPException(
+            status_code=401,
+            detail="Unauthorized",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+
 class ImportReadingData(BaseModel):
     timestamp: str
     temperature: float
@@ -760,22 +797,43 @@ class ImportReadingData(BaseModel):
 
 
 class ImportDeviceData(BaseModel):
-    device_id: str
-    device_name: str
-    device_type: str
-    hub_device_id: Optional[str] = None
+    device_id: str = Field(..., min_length=1, max_length=64)
+    device_name: str = Field(..., min_length=1, max_length=255)
+    device_type: str = Field(..., min_length=1, max_length=64)
+    hub_device_id: Optional[str] = Field(default=None, max_length=64)
     current_temperature: Optional[float] = None
     current_humidity: Optional[int] = None
     battery: Optional[int] = None
     last_updated: Optional[str] = None
-    readings: list[ImportReadingData] = []
+    readings: list[ImportReadingData] = Field(default_factory=list, max_length=MAX_IMPORT_READINGS_PER_DEVICE)
+
+    @field_validator("device_id")
+    @classmethod
+    def validate_device_id(cls, value: str) -> str:
+        if not DEVICE_ID_PATTERN.fullmatch(value):
+            raise ValueError("device_id の形式が不正です")
+        return value
+
+    @field_validator("hub_device_id")
+    @classmethod
+    def validate_hub_device_id(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and value != "" and not DEVICE_ID_PATTERN.fullmatch(value):
+            raise ValueError("hub_device_id の形式が不正です")
+        return value
 
 
 class ImportData(BaseModel):
-    devices: list[ImportDeviceData]
+    devices: list[ImportDeviceData] = Field(..., max_length=MAX_IMPORT_DEVICES)
+
+    @model_validator(mode="after")
+    def validate_total_readings(self) -> "ImportData":
+        total_readings = sum(len(device.readings) for device in self.devices)
+        if total_readings > MAX_IMPORT_TOTAL_READINGS:
+            raise ValueError(f"readings の合計件数が上限 ({MAX_IMPORT_TOTAL_READINGS}) を超えています")
+        return self
 
 
-@app.post("/api/import")
+@app.post("/api/import", dependencies=[Depends(verify_import_token)])
 async def import_data(data: ImportData):
     """Import historical data from another backend instance."""
     imported_devices = 0
