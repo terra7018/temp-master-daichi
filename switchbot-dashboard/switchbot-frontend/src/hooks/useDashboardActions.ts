@@ -7,7 +7,7 @@ export function useRefreshMeters() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: api.refreshMeters,
-    onSuccess: (data) => showToast(`Data refreshed (${data.meters_count} meters)`, 'success', 'refresh'),
+    onSuccess: (data) => showToast(data.message, 'success', 'refresh'),
     onError: (error) => showToast(`Failed to refresh: ${describeError(error)}`, 'error', 'refresh'),
     onSettled: () =>
       Promise.all([
