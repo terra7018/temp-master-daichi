@@ -56,6 +56,16 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+# トークンを平文で送らないよう、HTTPS 以外はローカルホスト宛てのみ許可する
+case "$BACKEND_URL" in
+    https://*|http://localhost|http://localhost[:/]*|http://127.0.0.1|http://127.0.0.1[:/]*)
+        ;;
+    *)
+        echo "Error: SWITCHBOT_BACKEND_URL must use https:// (http:// is allowed only for localhost)." >&2
+        exit 1
+        ;;
+esac
+
 if [ -z "${BACKUP_API_TOKEN:-}" ]; then
     echo "Error: BACKUP_API_TOKEN environment variable is not set." >&2
     exit 1
