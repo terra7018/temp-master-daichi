@@ -79,12 +79,13 @@ backup_database() {
     
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] Starting backup..."
     
+    # ローカル宛ての HTTP がプロキシ経由になりトークンが漏れないよう、ローカルホストはプロキシを使わない
     # ヘッダは標準入力経由で渡し、トークンがプロセス一覧（ps）に表示されないようにする
     # 転送途中の失敗で不完全なファイルが残らないよう、一時ファイルに保存してから確定する
     local tmp_file="${backup_file}.part"
     local http_code curl_rc
     http_code=$(printf 'Authorization: Bearer %s\n' "$BACKUP_API_TOKEN" \
-        | curl -s -w "%{http_code}" -o "$tmp_file" -H @- "$BACKEND_URL/api/backup")
+        | curl -s --noproxy localhost,127.0.0.1 -w "%{http_code}" -o "$tmp_file" -H @- "$BACKEND_URL/api/backup")
     curl_rc=$?
     
     if [ "$curl_rc" -ne 0 ]; then
