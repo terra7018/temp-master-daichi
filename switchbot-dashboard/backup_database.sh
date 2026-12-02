@@ -57,14 +57,14 @@ while [[ $# -gt 0 ]]; do
 done
 
 # トークンを平文で送らないよう、HTTPS 以外はローカルホスト宛てのみ許可する
-case "$BACKEND_URL" in
-    https://*|http://localhost|http://localhost[:/]*|http://127.0.0.1|http://127.0.0.1[:/]*)
-        ;;
-    *)
-        echo "Error: SWITCHBOT_BACKEND_URL must use https:// (http:// is allowed only for localhost)." >&2
-        exit 1
-        ;;
-esac
+# （ホスト部を厳密に照合し、http://localhost:@example.com のようなユーザー情報付き URL を拒否する）
+IS_LOCAL_HTTP=false
+if [[ "$BACKEND_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ ]]; then
+    IS_LOCAL_HTTP=true
+elif [[ "$BACKEND_URL" != https://* ]]; then
+    echo "Error: SWITCHBOT_BACKEND_URL must use https:// (http:// is allowed only for localhost)." >&2
+    exit 1
+fi
 
 if [ -z "${BACKUP_API_TOKEN:-}" ]; then
     echo "Error: BACKUP_API_TOKEN environment variable is not set." >&2
