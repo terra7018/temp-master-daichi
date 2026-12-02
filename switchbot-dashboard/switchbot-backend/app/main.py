@@ -780,11 +780,14 @@ class ImportDeviceData(BaseModel):
     last_updated: Optional[str] = Field(
         default=None, max_length=64, description="ISO 8601 datetime", examples=["2024-01-01T12:00:00Z"]
     )
-    readings: list[ImportReadingData] = Field(default_factory=list, max_length=IMPORT_MAX_READINGS_PER_DEVICE)
+    # fail_fast: 最初の不正な要素で検証を止め、大量の検証エラーでメモリを使い切らないようにする
+    readings: list[ImportReadingData] = Field(
+        default_factory=list, max_length=IMPORT_MAX_READINGS_PER_DEVICE, fail_fast=True
+    )
 
 
 class ImportData(BaseModel):
-    devices: list[ImportDeviceData] = Field(max_length=IMPORT_MAX_DEVICES)
+    devices: list[ImportDeviceData] = Field(max_length=IMPORT_MAX_DEVICES, fail_fast=True)
 
 
 async def _read_body_with_limit(request: Request, limit: int) -> bytes:

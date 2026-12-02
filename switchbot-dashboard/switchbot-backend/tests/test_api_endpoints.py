@@ -604,6 +604,23 @@ class TestImportDataLimits:
         assert response.status_code == 422
         assert data_store.devices == {}
 
+    def test_import_stops_validation_at_first_invalid_item(self, client, reset_data_store):
+        bad = {"timestamp": "x", "temperature": 999, "humidity": 999, "battery": 999}
+        payload = {
+            "devices": [
+                {"device_id": f"device-{i}", "device_name": "M", "device_type": "Meter", "readings": [bad] * 100}
+                for i in range(10)
+            ]
+        }
+
+        response = client.post("/api/import", json=payload, headers=ADMIN_HEADERS)
+
+        assert response.status_code == 422
+        errors = response.json()["detail"]
+        assert len(errors) == 3
+        assert all(err["loc"][:5] == ["body", "devices", 0, "readings", 0] for err in errors)
+        assert data_store.devices == {}
+
     @pytest.mark.parametrize(
         "field,value",
         [

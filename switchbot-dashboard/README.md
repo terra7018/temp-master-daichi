@@ -77,7 +77,7 @@ A fullstack web dashboard to monitor temperature readings from SwitchBot Meter d
 
 - If `ADMIN_API_TOKEN` is unset or empty, the endpoint is disabled and returns `404` (fail-closed). A `5xx` is not used so that disabled-endpoint requests do not trigger Slack error alerts.
 - Requests must send `Authorization: Bearer <ADMIN_API_TOKEN>`. Missing/non-Bearer header returns `401`, wrong token returns `403`.
-- Payload limits: request body up to 10 MB (`413` otherwise), up to 100 devices and 10,000 readings per device. Temperature must be between -50 and 100, humidity and battery between 0 and 100. Violations return `422`.
+- Payload limits: request body up to 10 MB (`413` otherwise), up to 100 devices and 10,000 readings per device. Temperature must be between -50 and 100, humidity and battery between 0 and 100. Violations return `422`; validation stops at the first invalid device/reading, so only its errors are reported.
 - The request body is read only after the token check passes.
 
 Generate a token into a private directory outside the repository and set it on Fly.io. `fly secrets import` reads the value from stdin, so the token does not appear in process arguments:
