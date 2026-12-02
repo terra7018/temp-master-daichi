@@ -118,6 +118,7 @@ export function App() {
   const handleTimeScaleChange = (nextScale: TimeScale) => {
     setTimeScale(nextScale);
     timeScaleRef.current = nextScale;
+    setHistories({});
     void loadHistories(meters, nextScale);
   };
 
