@@ -512,6 +512,58 @@ class TestImportDataEndpoint:
 
         assert response.status_code == 422
 
+    async def test_import_data_rejects_invalid_timestamp_before_write(
+        self, client, reset_data_store, monkeypatch
+    ):
+        monkeypatch.setenv("IMPORT_API_TOKEN", self.IMPORT_TOKEN)
+        import_data = {
+            "devices": [
+                {
+                    "device_id": "device-001",
+                    "device_name": "Meter 1",
+                    "device_type": "Meter",
+                    "readings": [
+                        {
+                            "timestamp": "2024-01-01T11:00:00Z",
+                            "temperature": 24.5,
+                            "humidity": 58,
+                        },
+                        {
+                            "timestamp": "not-a-timestamp",
+                            "temperature": 25.0,
+                            "humidity": 60,
+                        },
+                    ],
+                }
+            ]
+        }
+
+        response = client.post("/api/import", json=import_data, headers=self.AUTH_HEADERS)
+
+        assert response.status_code == 422
+        assert "device-001" not in data_store.devices
+
+    async def test_import_data_rejects_invalid_last_updated_before_write(
+        self, client, reset_data_store, monkeypatch
+    ):
+        monkeypatch.setenv("IMPORT_API_TOKEN", self.IMPORT_TOKEN)
+        import_data = {
+            "devices": [
+                {
+                    "device_id": "device-001",
+                    "device_name": "Meter 1",
+                    "device_type": "Meter",
+                    "last_updated": "invalid-date",
+                    "readings": [],
+                }
+            ]
+        }
+
+        response = client.post("/api/import", json=import_data, headers=self.AUTH_HEADERS)
+
+        assert response.status_code == 422
+        assert "device-001" not in data_store.devices
+
     async def test_import_data_creates_devices(self, client, reset_data_store, temp_db_path, monkeypatch):
         monkeypatch.setenv("IMPORT_API_TOKEN", self.IMPORT_TOKEN)
         original_db_path = main_module.DB_PATH

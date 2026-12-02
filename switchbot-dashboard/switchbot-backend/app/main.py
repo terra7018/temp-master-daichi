@@ -795,6 +795,15 @@ class ImportReadingData(BaseModel):
     humidity: int
     battery: Optional[int] = None
 
+    @field_validator("timestamp")
+    @classmethod
+    def validate_timestamp(cls, value: str) -> str:
+        try:
+            datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("timestamp の日時形式が不正です") from exc
+        return value
+
 
 class ImportDeviceData(BaseModel):
     device_id: str = Field(..., min_length=1, max_length=64)
@@ -819,6 +828,16 @@ class ImportDeviceData(BaseModel):
     def validate_hub_device_id(cls, value: Optional[str]) -> Optional[str]:
         if value is not None and value != "" and not DEVICE_ID_PATTERN.fullmatch(value):
             raise ValueError("hub_device_id の形式が不正です")
+        return value
+
+    @field_validator("last_updated")
+    @classmethod
+    def validate_last_updated(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None:
+            try:
+                datetime.fromisoformat(value.replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise ValueError("last_updated の日時形式が不正です") from exc
         return value
 
 
