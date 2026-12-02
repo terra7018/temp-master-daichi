@@ -659,6 +659,39 @@ class TestImportDataLimits:
 
         assert response.status_code == 422
 
+    def test_import_rejects_invalid_utf8(self, client, reset_data_store):
+        response = client.post(
+            "/api/import",
+            content=b'{"devices": [{"device_id": "\xff\xfe"}]}',
+            headers={**ADMIN_HEADERS, "Content-Type": "application/json"},
+        )
+
+        assert response.status_code == 422
+        assert data_store.devices == {}
+
+    def test_import_accepts_utf8_bom(self, client, reset_data_store):
+        import json
+
+        body = b"\xef\xbb\xbf" + json.dumps(_valid_import_payload()).encode("utf-8")
+
+        response = client.post(
+            "/api/import",
+            content=body,
+            headers={**ADMIN_HEADERS, "Content-Type": "application/json"},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["imported_devices"] == 1
+
+    def test_import_validation_error_loc_has_body_prefix(self, client, reset_data_store):
+        payload = _valid_import_payload()
+        payload["devices"][0]["readings"][0]["temperature"] = -999
+
+        response = client.post("/api/import", json=payload, headers=ADMIN_HEADERS)
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == ["body", "devices", 0, "readings", 0, "temperature"]
+
     def test_import_rejects_body_over_size_limit(self, client, reset_data_store, monkeypatch):
         monkeypatch.setattr(main_module, "IMPORT_MAX_BODY_BYTES", 64)
 

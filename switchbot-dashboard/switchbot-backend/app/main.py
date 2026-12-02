@@ -2,6 +2,7 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import json
 import logging
 import os
 import time
@@ -808,9 +809,17 @@ async def import_data(request: Request):
     # 認証依存を通過した後にだけ本文を読み込むため、本文はパラメータで受け取らない
     body = await _read_body_with_limit(request, IMPORT_MAX_BODY_BYTES)
     try:
-        data = ImportData.model_validate_json(body)
+        payload = json.loads(body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise RequestValidationError(
+            [{"type": "json_invalid", "loc": ("body",), "msg": "JSON decode error", "input": {}}]
+        )
+    try:
+        data = ImportData.model_validate(payload)
     except ValidationError as e:
-        raise RequestValidationError(e.errors(include_url=False))
+        raise RequestValidationError(
+            [{**err, "loc": ("body", *err["loc"])} for err in e.errors(include_url=False)]
+        )
 
     imported_devices = 0
     imported_readings = 0
