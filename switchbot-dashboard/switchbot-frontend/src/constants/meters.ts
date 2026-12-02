@@ -2,10 +2,12 @@ import type { MeterDevice, TimeScale } from '../types/meter';
 
 // Default to the upstream collector backend (matching legacy index.html),
 // with optional override via VITE_API_URL for local/custom deployments.
-export const API_URL: string =
+const rawApiUrl: string =
   import.meta.env.VITE_API_URL !== undefined
     ? import.meta.env.VITE_API_URL
     : 'https://snakeroom.fly.dev';
+
+export const API_URL: string = rawApiUrl.replace(/\/+$/, '');
 
 export const REFRESH_INTERVAL_MS = 30000;
 export const STALE_METER_THRESHOLD_MS = 7 * 24 * 60 * 60 * 1000;
