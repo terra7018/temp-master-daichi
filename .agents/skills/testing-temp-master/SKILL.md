@@ -38,7 +38,10 @@ echo "SWITCHBOT_SECRET=${SWITCHBOT_SECRET}" >> .env
 The Dockerfile builds `switchbot-frontend/` into `dist/` and copies it to `switchbot-backend/static/`, but locally this directory doesn't exist. Build the frontend and create a symlink to `dist/`:
 
 ```bash
+# To test against the default upstream API (https://snakeroom.fly.dev):
 (cd switchbot-dashboard/switchbot-frontend && npm install && npm run build)
+# To test against the local FastAPI backend instead, pass an empty VITE_API_URL:
+# (cd switchbot-dashboard/switchbot-frontend && npm install && VITE_API_URL="" npm run build)
 ln -s $(pwd)/switchbot-dashboard/switchbot-frontend/dist switchbot-dashboard/switchbot-backend/static
 ```
 
