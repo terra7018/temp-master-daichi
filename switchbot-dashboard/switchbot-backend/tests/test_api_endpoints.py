@@ -604,6 +604,29 @@ class TestImportDataLimits:
         assert response.status_code == 422
         assert data_store.devices == {}
 
+    @pytest.mark.parametrize("encoding", ["utf-16", "utf-16-le", "utf-16-be", "utf-32", "utf-32-le", "utf-32-be"])
+    def test_import_accepts_utf16_and_utf32(self, client, reset_data_store, encoding):
+        payload = _valid_import_payload()
+        payload["devices"][0]["device_name"] = "温度計"
+        body = json.dumps(payload, ensure_ascii=False).encode(encoding)
+
+        response = client.post(
+            "/api/import", content=body, headers={**ADMIN_HEADERS, "Content-Type": "application/json"}
+        )
+
+        assert response.status_code == 200
+        assert data_store.devices["device-001"].device_name == "温度計"
+
+    def test_import_rejects_invalid_utf16(self, client, reset_data_store):
+        body = b'{\x00"\x00' + b"\x00\xd8"
+
+        response = client.post(
+            "/api/import", content=body, headers={**ADMIN_HEADERS, "Content-Type": "application/json"}
+        )
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["type"] == "json_invalid"
+
     def test_import_ignores_unknown_fields_and_rejects_nan(self, client, reset_data_store):
         payload = _valid_import_payload()
         payload["padding"] = [{"a": 1}] * 1000

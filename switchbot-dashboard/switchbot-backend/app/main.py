@@ -847,6 +847,17 @@ async def import_data(request: Request):
     """Import historical data from another backend instance."""
     # 認証依存を通過した後にだけ本文を読み込むため、本文はパラメータで受け取らない
     body = await _read_body_with_limit(request, IMPORT_MAX_BODY_BYTES)
+    # 元の本文（bytes）をエラー応答に含めると 500 になり得るため固定値を返す
+    json_invalid = RequestValidationError(
+        [{"type": "json_invalid", "loc": ("body",), "msg": "JSON decode error", "input": {}}]
+    )
+    # json.loads と同様に UTF-16/UTF-32 も受け付けるため、UTF-8 以外は UTF-8 に変換する
+    encoding = json.detect_encoding(body)
+    if encoding not in ("utf-8", "utf-8-sig"):
+        try:
+            body = body.decode(encoding).encode("utf-8")
+        except UnicodeError:
+            raise json_invalid
     # Pydantic の JSON パーサーで直接検証し、未使用フィールドを Python オブジェクトに展開しない。
     # 不正な UTF-8 や孤立サロゲートもここで json_invalid として拒否される
     try:
@@ -854,10 +865,7 @@ async def import_data(request: Request):
     except ValidationError as e:
         errors = e.errors(include_url=False)
         if any(err["type"] == "json_invalid" for err in errors):
-            # 元の本文（bytes）をエラー応答に含めると 500 になり得るため固定値を返す
-            raise RequestValidationError(
-                [{"type": "json_invalid", "loc": ("body",), "msg": "JSON decode error", "input": {}}]
-            )
+            raise json_invalid
         raise RequestValidationError(
             [{**err, "loc": ("body", *err["loc"]), "input": _json_safe_input(err.get("input"))} for err in errors]
         )
