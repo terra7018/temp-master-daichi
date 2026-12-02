@@ -135,7 +135,6 @@
             </select>
           </div>
           <button type="button" id="btn-refresh" class="btn btn-primary">Refresh Data</button>
-          <button type="button" id="btn-backup" class="btn btn-default">Download Backup</button>
         </form>
       </div>
     </div>
@@ -660,38 +659,6 @@
           }
           fetchData();
           $btn.prop('disabled', false).text('Refresh Data');
-        });
-      });
-
-      $('#btn-backup').click(function() {
-        var $btn = $(this);
-        $btn.prop('disabled', true).text('Downloading...');
-        fetch('/api/backup').then(function(res) {
-          if (!res.ok) {
-            return res.json().then(function(data) {
-              var rid = data && data.request_id;
-              showError('Failed to download backup (HTTP ' + res.status + ').' + (rid ? ' Request ID: ' + rid : ''));
-            }, function() {
-              showError('Failed to download backup (HTTP ' + res.status + ').');
-            });
-          }
-          var disposition = res.headers.get('Content-Disposition') || '';
-          var match = disposition.match(/filename="?([^";]+)"?/);
-          var filename = match ? match[1] : 'switchbot_backup.db';
-          return res.blob().then(function(blob) {
-            var url = URL.createObjectURL(blob);
-            var a = document.createElement('a');
-            a.href = url;
-            a.download = filename;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
-          });
-        }).catch(function(err) {
-          showError('Failed to download backup: ' + err);
-        }).finally(function() {
-          $btn.prop('disabled', false).text('Download Backup');
         });
       });
     });

@@ -12,6 +12,7 @@
 # Configuration:
 #   Set SWITCHBOT_BACKEND_URL environment variable or edit the default below
 #   Set BACKUP_DIR environment variable to change the backup directory
+#   Set ADMIN_API_TOKEN environment variable (required) to the backend's admin Bearer token
 
 BACKEND_URL="${SWITCHBOT_BACKEND_URL:-https://temp-master.fly.dev}"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/switchbot_backups}"
@@ -43,6 +44,7 @@ while [[ $# -gt 0 ]]; do
             echo "Environment variables:"
             echo "  SWITCHBOT_BACKEND_URL  Backend URL (default: https://temp-master.fly.dev)"
             echo "  BACKUP_DIR             Backup directory (default: ~/switchbot_backups)"
+            echo "  ADMIN_API_TOKEN        Admin Bearer token for /api/backup (required)"
             exit 0
             ;;
         *)
@@ -53,6 +55,20 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+if [ -z "${ADMIN_API_TOKEN:-}" ]; then
+    echo "ADMIN_API_TOKEN is required" >&2
+    exit 1
+fi
+
+case "$BACKEND_URL" in
+    https://*|http://localhost|http://localhost:*|http://localhost/*|http://127.0.0.1|http://127.0.0.1:*|http://127.0.0.1/*)
+        ;;
+    *)
+        echo "SWITCHBOT_BACKEND_URL must use https:// (http:// is allowed only for localhost) to protect ADMIN_API_TOKEN" >&2
+        exit 1
+        ;;
+esac
+
 mkdir -p "$BACKUP_DIR"
 
 backup_database() {
@@ -61,7 +77,9 @@ backup_database() {
     
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] Starting backup..."
     
-    local http_code=$(curl -s -w "%{http_code}" -o "$backup_file" "$BACKEND_URL/api/backup")
+    local http_code=$(curl -s -w "%{http_code}" -o "$backup_file" \
+        -H @- "$BACKEND_URL/api/backup" \
+        <<< "Authorization: Bearer ${ADMIN_API_TOKEN:?ADMIN_API_TOKEN is required}")
     
     if [ "$http_code" -eq 200 ]; then
         local file_size=$(ls -lh "$backup_file" | awk '{print $5}')

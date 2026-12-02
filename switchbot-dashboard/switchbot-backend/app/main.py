@@ -16,13 +16,14 @@ import httpx
 from dotenv import load_dotenv
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
 from app.alerts import post_error_alert
+from app.security import require_admin_token
 
 load_dotenv()
 
@@ -822,16 +823,22 @@ async def import_data(data: ImportData):
 BACKUP_DIR = os.getenv("BACKUP_DIR", os.path.join(os.path.dirname(os.path.abspath(DB_PATH)), "backups"))
 
 
-@app.get("/api/backup")
+# 同時リクエストでスナップショットが多重に作成されディスクを圧迫しないよう直列化する
+_backup_lock = asyncio.Lock()
+
+
+@app.get("/api/backup", dependencies=[Depends(require_admin_token)])
 async def backup_database():
     """Download a consistent snapshot of the SQLite database."""
     if not os.path.exists(DB_PATH):
         raise HTTPException(status_code=404, detail="Database file not found")
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     filename = f"switchbot_backup_{timestamp}.db"
-    snapshot_path = os.path.join(BACKUP_DIR, filename)
-    async with aiosqlite.connect(DB_PATH) as src, aiosqlite.connect(snapshot_path) as dst:
-        await src.backup(dst)
+    snapshot_path = os.path.join(BACKUP_DIR, f"switchbot_backup_{timestamp}_{uuid.uuid4().hex}.db")
+    async with _backup_lock:
+        os.makedirs(BACKUP_DIR, exist_ok=True)
+        async with aiosqlite.connect(DB_PATH) as src, aiosqlite.connect(snapshot_path) as dst:
+            await src.backup(dst)
     return FileResponse(path=snapshot_path, filename=filename, media_type="application/x-sqlite3",
                         background=BackgroundTask(os.remove, snapshot_path))
 
