@@ -19,7 +19,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from starlette.background import BackgroundTask
 
 from app.alerts import post_error_alert
@@ -772,8 +772,18 @@ class ImportDeviceData(BaseModel):
     readings: list[ImportReadingData] = Field(default=[], max_length=100000)
 
 
+MAX_IMPORT_READINGS_TOTAL = 100000
+
+
 class ImportData(BaseModel):
     devices: list[ImportDeviceData] = Field(max_length=100)
+
+    @model_validator(mode="after")
+    def check_total_readings(self) -> "ImportData":
+        total = sum(len(device.readings) for device in self.devices)
+        if total > MAX_IMPORT_READINGS_TOTAL:
+            raise ValueError(f"readings の合計は {MAX_IMPORT_READINGS_TOTAL} 件以下にしてください")
+        return self
 
 
 @app.post("/api/import", dependencies=[Depends(require_admin_token)])

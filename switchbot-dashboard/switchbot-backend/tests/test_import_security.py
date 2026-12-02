@@ -124,6 +124,12 @@ class TestImportValidation:
         )
         assert response.status_code == 422
 
+    def test_rejects_too_many_readings_in_total(self, client, admin_token):
+        reading = {"timestamp": "2024-01-01T11:00:00Z", "temperature": 24.5, "humidity": 58}
+        devices = [_device(device_id=f"device-{i}", readings=[reading] * 50001) for i in range(2)]
+        response = client.post("/api/import", json={"devices": devices}, headers=AUTH_HEADERS)
+        assert response.status_code == 422
+
     @pytest.mark.parametrize("field", ["last_updated", "reading_timestamp"])
     async def test_rejects_invalid_timestamp(self, client, admin_token, field):
         if field == "last_updated":
