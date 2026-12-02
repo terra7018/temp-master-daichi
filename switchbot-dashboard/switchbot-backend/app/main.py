@@ -803,7 +803,32 @@ async def _read_body_with_limit(request: Request, limit: int) -> bytes:
     return bytes(body)
 
 
-@app.post("/api/import", dependencies=[Depends(require_admin_token)])
+def _inline_json_schema_refs(schema: dict) -> dict:
+    defs = schema.pop("$defs", {})
+
+    def resolve(node):
+        if isinstance(node, dict):
+            ref = node.get("$ref")
+            if isinstance(ref, str) and ref.startswith("#/$defs/"):
+                return resolve(defs[ref.split("/")[-1]])
+            return {key: resolve(value) for key, value in node.items()}
+        if isinstance(node, list):
+            return [resolve(item) for item in node]
+        return node
+
+    return resolve(schema)
+
+
+@app.post(
+    "/api/import",
+    dependencies=[Depends(require_admin_token)],
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {"application/json": {"schema": _inline_json_schema_refs(ImportData.model_json_schema())}},
+        }
+    },
+)
 async def import_data(request: Request):
     """Import historical data from another backend instance."""
     # 認証依存を通過した後にだけ本文を読み込むため、本文はパラメータで受け取らない

@@ -733,3 +733,16 @@ class TestImportDataBodyNotReadBeforeAuth:
 
         assert response.status_code == 503
         read_body.assert_not_called()
+
+
+class TestImportDataOpenAPI:
+    def test_import_request_body_documented(self, client):
+        schema = client.get("/openapi.json").json()
+        request_body = schema["paths"]["/api/import"]["post"]["requestBody"]
+
+        assert request_body["required"] is True
+        body_schema = request_body["content"]["application/json"]["schema"]
+        assert body_schema["required"] == ["devices"]
+        assert "$ref" not in str(body_schema)
+        reading = body_schema["properties"]["devices"]["items"]["properties"]["readings"]["items"]
+        assert reading["properties"]["temperature"]["minimum"] == main_module.IMPORT_MIN_TEMPERATURE
