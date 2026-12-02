@@ -596,15 +596,6 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-    expose_headers=["Content-Disposition", "X-Request-ID"],
-)
-
 _background_tasks: set = set()
 
 
@@ -640,6 +631,17 @@ async def request_middleware(request: Request, call_next):
         _background_tasks.add(task)
         task.add_done_callback(_background_tasks.discard)
     return response
+
+
+# Registered after request_middleware so CORS headers also wrap its 500 responses.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["Content-Disposition", "X-Request-ID"],
+)
 
 
 @app.get("/healthz")
