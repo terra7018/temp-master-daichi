@@ -791,3 +791,4 @@ class TestImportDataOpenAPI:
         assert "$ref" not in str(body_schema)
         reading = body_schema["properties"]["devices"]["items"]["properties"]["readings"]["items"]
         assert reading["properties"]["temperature"]["minimum"] == main_module.IMPORT_MIN_TEMPERATURE
+        assert reading["properties"]["timestamp"]["examples"] == ["2024-01-01T12:00:00Z"]

@@ -763,7 +763,7 @@ IMPORT_MAX_BODY_BYTES = 10 * 1024 * 1024
 
 
 class ImportReadingData(BaseModel):
-    timestamp: str = Field(max_length=64)
+    timestamp: str = Field(max_length=64, description="ISO 8601 datetime", examples=["2024-01-01T12:00:00Z"])
     temperature: float = Field(ge=IMPORT_MIN_TEMPERATURE, le=IMPORT_MAX_TEMPERATURE)
     humidity: int = Field(ge=0, le=100)
     battery: Optional[int] = Field(default=None, ge=0, le=100)
@@ -777,7 +777,9 @@ class ImportDeviceData(BaseModel):
     current_temperature: Optional[float] = Field(default=None, ge=IMPORT_MIN_TEMPERATURE, le=IMPORT_MAX_TEMPERATURE)
     current_humidity: Optional[int] = Field(default=None, ge=0, le=100)
     battery: Optional[int] = Field(default=None, ge=0, le=100)
-    last_updated: Optional[str] = Field(default=None, max_length=64)
+    last_updated: Optional[str] = Field(
+        default=None, max_length=64, description="ISO 8601 datetime", examples=["2024-01-01T12:00:00Z"]
+    )
     readings: list[ImportReadingData] = Field(default_factory=list, max_length=IMPORT_MAX_READINGS_PER_DEVICE)
 
 
