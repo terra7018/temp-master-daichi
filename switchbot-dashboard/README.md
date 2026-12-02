@@ -56,6 +56,7 @@ A fullstack web dashboard to monitor temperature readings from SwitchBot Meter d
    ```bash
    cp .env.example .env
    ```
+   > Note: `VITE_API_URL` overrides the endpoint for meters/status/history/refresh APIs, whereas `Download Backup` always calls `/api/backup` on the same origin serving the dashboard.
 
 4. Start the development server:
    ```bash
@@ -69,11 +70,11 @@ A fullstack web dashboard to monitor temperature readings from SwitchBot Meter d
    npm run build
    ```
 
-7. (Optional) Serve the production build via FastAPI locally:
+7. (Optional) Serve the production build via FastAPI locally (bound to loopback `127.0.0.1`):
    ```bash
    ln -s ../switchbot-frontend/dist ../switchbot-backend/static
    cd ../switchbot-backend
-   poetry run fastapi run app/main.py --host 0.0.0.0 --port 8000
+   poetry run fastapi run app/main.py --host 127.0.0.1 --port 8000
    ```
    (Remove `switchbot-backend/static` before running `poetry run pytest`.)
 
