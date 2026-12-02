@@ -844,7 +844,7 @@ class ImportDeviceData(BaseModel):
     @field_validator("last_updated")
     @classmethod
     def validate_last_updated(cls, value: Optional[str]) -> Optional[str]:
-        if value is not None:
+        if value is not None and value != "":
             try:
                 datetime.fromisoformat(value.replace("Z", "+00:00"))
             except ValueError as exc:
