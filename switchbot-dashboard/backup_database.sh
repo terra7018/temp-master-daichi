@@ -60,6 +60,15 @@ if [ -z "${ADMIN_API_TOKEN:-}" ]; then
     exit 1
 fi
 
+case "$BACKEND_URL" in
+    https://*|http://localhost|http://localhost:*|http://localhost/*|http://127.0.0.1|http://127.0.0.1:*|http://127.0.0.1/*)
+        ;;
+    *)
+        echo "SWITCHBOT_BACKEND_URL must use https:// (http:// is allowed only for localhost) to protect ADMIN_API_TOKEN" >&2
+        exit 1
+        ;;
+esac
+
 mkdir -p "$BACKUP_DIR"
 
 backup_database() {
@@ -69,8 +78,8 @@ backup_database() {
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] Starting backup..."
     
     local http_code=$(curl -s -w "%{http_code}" -o "$backup_file" \
-        -H "Authorization: Bearer ${ADMIN_API_TOKEN:?ADMIN_API_TOKEN is required}" \
-        "$BACKEND_URL/api/backup")
+        -H @- "$BACKEND_URL/api/backup" \
+        <<< "Authorization: Bearer ${ADMIN_API_TOKEN:?ADMIN_API_TOKEN is required}")
     
     if [ "$http_code" -eq 200 ]; then
         local file_size=$(ls -lh "$backup_file" | awk '{print $5}')
