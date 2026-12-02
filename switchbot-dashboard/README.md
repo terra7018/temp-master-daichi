@@ -75,7 +75,7 @@ A fullstack web dashboard to monitor temperature readings from SwitchBot Meter d
 
 `POST /api/import` requires the `ADMIN_API_TOKEN` environment variable.
 
-- If `ADMIN_API_TOKEN` is unset or empty, the endpoint is disabled and returns `503` (fail-closed).
+- If `ADMIN_API_TOKEN` is unset or empty, the endpoint is disabled and returns `404` (fail-closed). A `5xx` is not used so that disabled-endpoint requests do not trigger Slack error alerts.
 - Requests must send `Authorization: Bearer <ADMIN_API_TOKEN>`. Missing/non-Bearer header returns `401`, wrong token returns `403`.
 - Payload limits: request body up to 10 MB (`413` otherwise), up to 100 devices and 10,000 readings per device. Temperature must be between -50 and 100, humidity and battery between 0 and 100. Violations return `422`.
 - The request body is read only after the token check passes.

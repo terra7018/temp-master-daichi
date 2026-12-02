@@ -512,8 +512,17 @@ class TestImportDataAuth:
 
         response = client.post("/api/import", json=_valid_import_payload(), headers=ADMIN_HEADERS)
 
-        assert response.status_code == 503
+        assert response.status_code == 404
         assert "device-001" not in data_store.devices
+
+    def test_import_disabled_does_not_send_error_alert(self, client, reset_data_store, monkeypatch):
+        monkeypatch.delenv("ADMIN_API_TOKEN", raising=False)
+
+        with patch.object(main_module, "post_error_alert", AsyncMock()) as alert:
+            response = client.post("/api/import", json=_valid_import_payload())
+
+        assert response.status_code == 404
+        alert.assert_not_called()
 
     def test_import_disabled_when_token_is_blank(self, client, reset_data_store, monkeypatch):
         monkeypatch.setenv("ADMIN_API_TOKEN", "   ")
@@ -522,7 +531,7 @@ class TestImportDataAuth:
             "/api/import", json=_valid_import_payload(), headers={"Authorization": "Bearer    "}
         )
 
-        assert response.status_code == 503
+        assert response.status_code == 404
         assert "device-001" not in data_store.devices
 
     def test_import_rejects_missing_authorization(self, client, reset_data_store, admin_token):
@@ -776,7 +785,7 @@ class TestImportDataBodyNotReadBeforeAuth:
         with patch.object(main_module, "_read_body_with_limit", AsyncMock()) as read_body:
             response = client.post("/api/import", json=_valid_import_payload(), headers=ADMIN_HEADERS)
 
-        assert response.status_code == 503
+        assert response.status_code == 404
         read_body.assert_not_called()
 
 

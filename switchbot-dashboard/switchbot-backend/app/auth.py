@@ -1,6 +1,7 @@
 """管理系 API 用の認証依存。
 
-`ADMIN_API_TOKEN` が未設定の場合は fail-closed（エンドポイントを無効化）とする。
+`ADMIN_API_TOKEN` が未設定の場合は fail-closed（エンドポイントを無効化）とし、404 を返す。
+5xx にすると未認証のリクエストで Slack の障害通知が飛ぶため、5xx は使わない。
 他の管理系エンドポイントでも `Depends(require_admin_token)` で再利用できる。
 """
 
@@ -26,8 +27,8 @@ async def require_admin_token(
     expected = get_admin_api_token()
     if not expected:
         raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="This endpoint is disabled: ADMIN_API_TOKEN is not configured",
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Not Found",
         )
 
     if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
