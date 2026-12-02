@@ -683,7 +683,7 @@ class TestImportDataLimits:
     def test_import_rejects_lone_surrogate(self, client, reset_data_store, field):
         payload = _valid_import_payload()
         payload["devices"][0][field] = "PLACEHOLDER"
-        body = json.dumps(payload).replace("PLACEHOLDER", "\\ud800" + "x" * 300).encode("ascii")
+        body = json.dumps(payload).replace("PLACEHOLDER", "\\ud800x").encode("ascii")
 
         response = client.post(
             "/api/import",
@@ -692,6 +692,7 @@ class TestImportDataLimits:
         )
 
         assert response.status_code == 422
+        assert response.json()["detail"][0]["type"] == "json_invalid"
         assert data_store.devices == {}
 
     def test_import_accepts_utf8_bom(self, client, reset_data_store):
