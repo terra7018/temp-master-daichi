@@ -853,7 +853,9 @@ async def import_data(request: Request):
     )
     # json.loads と同様に UTF-16/UTF-32 も受け付けるため、UTF-8 以外は UTF-8 に変換する
     encoding = json.detect_encoding(body)
-    if encoding not in ("utf-8", "utf-8-sig"):
+    if encoding == "utf-8-sig":
+        body = body[3:]
+    elif encoding != "utf-8":
         try:
             body = body.decode(encoding).encode("utf-8")
         except UnicodeError:
@@ -861,7 +863,7 @@ async def import_data(request: Request):
     # Pydantic の JSON パーサーで直接検証し、未使用フィールドを Python オブジェクトに展開しない。
     # 不正な UTF-8 や孤立サロゲートもここで json_invalid として拒否される
     try:
-        data = ImportData.model_validate_json(body.removeprefix(b"\xef\xbb\xbf"))
+        data = ImportData.model_validate_json(body)
     except ValidationError as e:
         errors = e.errors(include_url=False)
         if any(err["type"] == "json_invalid" for err in errors):

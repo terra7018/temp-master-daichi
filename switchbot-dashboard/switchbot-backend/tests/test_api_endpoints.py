@@ -617,6 +617,17 @@ class TestImportDataLimits:
         assert response.status_code == 200
         assert data_store.devices["device-001"].device_name == "温度計"
 
+    @pytest.mark.parametrize("encoding", ["utf-8-sig", "utf-16", "utf-32"])
+    def test_import_rejects_double_bom(self, client, reset_data_store, encoding):
+        body = ("\ufeff" + json.dumps(_valid_import_payload())).encode(encoding)
+
+        response = client.post(
+            "/api/import", content=body, headers={**ADMIN_HEADERS, "Content-Type": "application/json"}
+        )
+
+        assert response.status_code == 422
+        assert data_store.devices == {}
+
     def test_import_rejects_invalid_utf16(self, client, reset_data_store):
         body = b'{\x00"\x00' + b"\x00\xd8"
 
