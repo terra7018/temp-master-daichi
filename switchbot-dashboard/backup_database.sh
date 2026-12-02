@@ -73,6 +73,11 @@ fi
 
 mkdir -p "$BACKUP_DIR"
 
+# 転送中に Ctrl+C 等で停止しても一時ファイルが残らないようにする
+CURRENT_TMP_FILE=""
+trap 'rm -f "$CURRENT_TMP_FILE"; exit 130' INT
+trap 'rm -f "$CURRENT_TMP_FILE"; exit 143' TERM
+
 backup_database() {
     local timestamp=$(date +%Y%m%d_%H%M%S)
     local backup_file="$BACKUP_DIR/switchbot_backup_${timestamp}.db"
@@ -83,6 +88,7 @@ backup_database() {
     # ヘッダは標準入力経由で渡し、トークンがプロセス一覧（ps）に表示されないようにする
     # 転送途中の失敗で不完全なファイルが残らないよう、一時ファイルに保存してから確定する
     local tmp_file="${backup_file}.part"
+    CURRENT_TMP_FILE="$tmp_file"
     local http_code curl_rc
     http_code=$(printf 'Authorization: Bearer %s\n' "$BACKUP_API_TOKEN" \
         | curl -s --noproxy localhost,127.0.0.1 -w "%{http_code}" -o "$tmp_file" -H @- "$BACKEND_URL/api/backup")
