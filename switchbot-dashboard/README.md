@@ -69,6 +69,32 @@ A fullstack web dashboard to monitor temperature readings from SwitchBot Meter d
 - `GET /api/meters/{device_id}/history` - Returns temperature history with time_scale parameter
 - `POST /api/meters/refresh` - Triggers immediate data collection
 - `GET /api/status` - Returns backend status and configuration
+- `POST /api/import` - Imports devices/readings from another backend instance (admin only, see below)
+
+## Admin API (`POST /api/import`)
+
+`POST /api/import` requires the `ADMIN_API_TOKEN` environment variable.
+
+- If `ADMIN_API_TOKEN` is unset or empty, the endpoint is disabled and returns `503` (fail-closed).
+- Requests must send `Authorization: Bearer <ADMIN_API_TOKEN>`. Missing/non-Bearer header returns `401`, wrong token returns `403`.
+- Payload limits: up to 100 devices and 10,000 readings per device. Temperature must be between -50 and 100, humidity and battery between 0 and 100. Violations return `422`.
+
+Generate a token and set it on Fly.io:
+
+```bash
+fly secrets set ADMIN_API_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')" -a temp-master
+```
+
+Example request:
+
+```bash
+curl -X POST https://temp-master.fly.dev/api/import \
+  -H "Authorization: Bearer $ADMIN_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d @export.json
+```
+
+To disable the endpoint again, run `fly secrets unset ADMIN_API_TOKEN -a temp-master`.
 
 ## Notes
 

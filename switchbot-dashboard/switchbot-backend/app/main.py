@@ -16,13 +16,14 @@ import httpx
 from dotenv import load_dotenv
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from app.alerts import post_error_alert
+from app.auth import require_admin_token
 
 load_dotenv()
 
@@ -752,30 +753,36 @@ async def get_latency_stats_endpoint(
     return stats
 
 
+IMPORT_MAX_DEVICES = 100
+IMPORT_MAX_READINGS_PER_DEVICE = 10000
+IMPORT_MIN_TEMPERATURE = -50.0
+IMPORT_MAX_TEMPERATURE = 100.0
+
+
 class ImportReadingData(BaseModel):
-    timestamp: str
-    temperature: float
-    humidity: int
-    battery: Optional[int] = None
+    timestamp: str = Field(max_length=64)
+    temperature: float = Field(ge=IMPORT_MIN_TEMPERATURE, le=IMPORT_MAX_TEMPERATURE)
+    humidity: int = Field(ge=0, le=100)
+    battery: Optional[int] = Field(default=None, ge=0, le=100)
 
 
 class ImportDeviceData(BaseModel):
-    device_id: str
-    device_name: str
-    device_type: str
-    hub_device_id: Optional[str] = None
-    current_temperature: Optional[float] = None
-    current_humidity: Optional[int] = None
-    battery: Optional[int] = None
-    last_updated: Optional[str] = None
-    readings: list[ImportReadingData] = []
+    device_id: str = Field(min_length=1, max_length=128)
+    device_name: str = Field(max_length=256)
+    device_type: str = Field(max_length=64)
+    hub_device_id: Optional[str] = Field(default=None, max_length=128)
+    current_temperature: Optional[float] = Field(default=None, ge=IMPORT_MIN_TEMPERATURE, le=IMPORT_MAX_TEMPERATURE)
+    current_humidity: Optional[int] = Field(default=None, ge=0, le=100)
+    battery: Optional[int] = Field(default=None, ge=0, le=100)
+    last_updated: Optional[str] = Field(default=None, max_length=64)
+    readings: list[ImportReadingData] = Field(default_factory=list, max_length=IMPORT_MAX_READINGS_PER_DEVICE)
 
 
 class ImportData(BaseModel):
-    devices: list[ImportDeviceData]
+    devices: list[ImportDeviceData] = Field(max_length=IMPORT_MAX_DEVICES)
 
 
-@app.post("/api/import")
+@app.post("/api/import", dependencies=[Depends(require_admin_token)])
 async def import_data(data: ImportData):
     """Import historical data from another backend instance."""
     imported_devices = 0

@@ -349,7 +349,21 @@ class TestGetStatusEndpoint:
             assert data["backoff_remaining"] == 0
 
 
+TEST_ADMIN_TOKEN = "test-admin-token"
+ADMIN_HEADERS = {"Authorization": f"Bearer {TEST_ADMIN_TOKEN}"}
+
+
+@pytest.fixture
+def admin_token(monkeypatch):
+    monkeypatch.setenv("ADMIN_API_TOKEN", TEST_ADMIN_TOKEN)
+    return TEST_ADMIN_TOKEN
+
+
 class TestImportDataEndpoint:
+    @pytest.fixture(autouse=True)
+    def _enable_admin_token(self, admin_token):
+        pass
+
     async def test_import_data_creates_devices(self, client, reset_data_store, temp_db_path):
         original_db_path = main_module.DB_PATH
         main_module.DB_PATH = temp_db_path
@@ -372,7 +386,7 @@ class TestImportDataEndpoint:
                 ]
             }
             
-            response = client.post("/api/import", json=import_data)
+            response = client.post("/api/import", json=import_data, headers=ADMIN_HEADERS)
             
             assert response.status_code == 200
             data = response.json()
@@ -416,7 +430,7 @@ class TestImportDataEndpoint:
                 ]
             }
             
-            response = client.post("/api/import", json=import_data)
+            response = client.post("/api/import", json=import_data, headers=ADMIN_HEADERS)
             
             assert response.status_code == 200
             data = response.json()
@@ -449,7 +463,7 @@ class TestImportDataEndpoint:
                 ]
             }
             
-            response = client.post("/api/import", json=import_data)
+            response = client.post("/api/import", json=import_data, headers=ADMIN_HEADERS)
             
             assert response.status_code == 200
             data = response.json()
@@ -463,9 +477,175 @@ class TestImportDataEndpoint:
     def test_import_data_empty_devices(self, client, reset_data_store):
         import_data = {"devices": []}
         
-        response = client.post("/api/import", json=import_data)
+        response = client.post("/api/import", json=import_data, headers=ADMIN_HEADERS)
         
         assert response.status_code == 200
         data = response.json()
         assert data["imported_devices"] == 0
         assert data["imported_readings"] == 0
+
+
+def _valid_import_payload(device_id: str = "device-001") -> dict:
+    return {
+        "devices": [
+            {
+                "device_id": device_id,
+                "device_name": "Imported Meter",
+                "device_type": "Meter",
+                "readings": [
+                    {
+                        "timestamp": "2024-01-01T12:00:00Z",
+                        "temperature": 25.5,
+                        "humidity": 60,
+                        "battery": 85,
+                    }
+                ],
+            }
+        ]
+    }
+
+
+class TestImportDataAuth:
+    def test_import_disabled_when_token_not_configured(self, client, reset_data_store, monkeypatch):
+        monkeypatch.delenv("ADMIN_API_TOKEN", raising=False)
+
+        response = client.post("/api/import", json=_valid_import_payload(), headers=ADMIN_HEADERS)
+
+        assert response.status_code == 503
+        assert "device-001" not in data_store.devices
+
+    def test_import_disabled_when_token_is_blank(self, client, reset_data_store, monkeypatch):
+        monkeypatch.setenv("ADMIN_API_TOKEN", "   ")
+
+        response = client.post(
+            "/api/import", json=_valid_import_payload(), headers={"Authorization": "Bearer    "}
+        )
+
+        assert response.status_code == 503
+        assert "device-001" not in data_store.devices
+
+    def test_import_rejects_missing_authorization(self, client, reset_data_store, admin_token):
+        response = client.post("/api/import", json=_valid_import_payload())
+
+        assert response.status_code == 401
+        assert response.headers.get("www-authenticate") == "Bearer"
+        assert "device-001" not in data_store.devices
+
+    def test_import_rejects_non_bearer_scheme(self, client, reset_data_store, admin_token):
+        response = client.post(
+            "/api/import",
+            json=_valid_import_payload(),
+            headers={"Authorization": f"Basic {TEST_ADMIN_TOKEN}"},
+        )
+
+        assert response.status_code == 401
+        assert "device-001" not in data_store.devices
+
+    def test_import_rejects_wrong_token(self, client, reset_data_store, admin_token):
+        response = client.post(
+            "/api/import",
+            json=_valid_import_payload(),
+            headers={"Authorization": "Bearer wrong-token"},
+        )
+
+        assert response.status_code == 403
+        assert "device-001" not in data_store.devices
+
+    def test_import_auth_checked_before_body_validation(self, client, reset_data_store, admin_token):
+        response = client.post("/api/import", json={"devices": "invalid"})
+
+        assert response.status_code == 401
+
+    def test_import_succeeds_with_valid_token(self, client, reset_data_store, admin_token):
+        response = client.post("/api/import", json=_valid_import_payload(), headers=ADMIN_HEADERS)
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["imported_devices"] == 1
+        assert data["imported_readings"] == 1
+        assert "device-001" in data_store.devices
+
+
+class TestImportDataLimits:
+    @pytest.fixture(autouse=True)
+    def _enable_admin_token(self, admin_token):
+        pass
+
+    def test_import_rejects_too_many_devices(self, client, reset_data_store):
+        payload = {
+            "devices": [
+                {"device_id": f"device-{i}", "device_name": "M", "device_type": "Meter"}
+                for i in range(main_module.IMPORT_MAX_DEVICES + 1)
+            ]
+        }
+
+        response = client.post("/api/import", json=payload, headers=ADMIN_HEADERS)
+
+        assert response.status_code == 422
+        assert data_store.devices == {}
+
+    def test_import_rejects_too_many_readings(self, client, reset_data_store):
+        payload = _valid_import_payload()
+        reading = payload["devices"][0]["readings"][0]
+        payload["devices"][0]["readings"] = [reading] * (main_module.IMPORT_MAX_READINGS_PER_DEVICE + 1)
+
+        response = client.post("/api/import", json=payload, headers=ADMIN_HEADERS)
+
+        assert response.status_code == 422
+        assert data_store.devices == {}
+
+    @pytest.mark.parametrize(
+        "field,value",
+        [
+            ("temperature", -999),
+            ("temperature", 1000),
+            ("humidity", -1),
+            ("humidity", 101),
+            ("battery", -1),
+            ("battery", 101),
+        ],
+    )
+    def test_import_rejects_out_of_range_reading(self, client, reset_data_store, field, value):
+        payload = _valid_import_payload()
+        payload["devices"][0]["readings"][0][field] = value
+
+        response = client.post("/api/import", json=payload, headers=ADMIN_HEADERS)
+
+        assert response.status_code == 422
+        assert data_store.devices == {}
+
+    @pytest.mark.parametrize(
+        "field,value",
+        [
+            ("current_temperature", -999),
+            ("current_humidity", 150),
+            ("battery", 200),
+        ],
+    )
+    def test_import_rejects_out_of_range_device_values(self, client, reset_data_store, field, value):
+        payload = _valid_import_payload()
+        payload["devices"][0][field] = value
+
+        response = client.post("/api/import", json=payload, headers=ADMIN_HEADERS)
+
+        assert response.status_code == 422
+        assert data_store.devices == {}
+
+    def test_import_rejects_empty_device_id(self, client, reset_data_store):
+        payload = _valid_import_payload(device_id="")
+
+        response = client.post("/api/import", json=payload, headers=ADMIN_HEADERS)
+
+        assert response.status_code == 422
+
+    def test_import_accepts_boundary_values(self, client, reset_data_store):
+        payload = _valid_import_payload()
+        payload["devices"][0]["readings"] = [
+            {"timestamp": "2024-01-01T11:00:00Z", "temperature": main_module.IMPORT_MIN_TEMPERATURE, "humidity": 0, "battery": 0},
+            {"timestamp": "2024-01-01T12:00:00Z", "temperature": main_module.IMPORT_MAX_TEMPERATURE, "humidity": 100, "battery": 100},
+        ]
+
+        response = client.post("/api/import", json=payload, headers=ADMIN_HEADERS)
+
+        assert response.status_code == 200
+        assert response.json()["imported_readings"] == 2
