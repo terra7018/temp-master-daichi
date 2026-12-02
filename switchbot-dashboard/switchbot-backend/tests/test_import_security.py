@@ -139,7 +139,7 @@ class TestImportValidation:
         async with aiosqlite.connect(main_module.DB_PATH) as db:
             await db.execute("DROP TABLE readings")
             await db.commit()
-        with pytest.raises(aiosqlite.OperationalError):
-            client.post("/api/import", json={"devices": [_device()]}, headers=AUTH_HEADERS)
+        response = client.post("/api/import", json={"devices": [_device()]}, headers=AUTH_HEADERS)
+        assert response.status_code == 500
         assert await _count("devices") == 0
         assert "device-001" not in data_store.devices
