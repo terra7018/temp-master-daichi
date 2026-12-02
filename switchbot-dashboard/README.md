@@ -4,9 +4,10 @@ A fullstack web dashboard to monitor temperature readings from SwitchBot Meter d
 
 ## Features
 
-- Temperature charts for all SwitchBot Meter devices using Recharts
-- Time scale switching (hour/day/month/year)
-- Auto-refresh every 30 seconds (frontend) with background data collection every 2 minutes (backend)
+- React + Vite + TypeScript + Tailwind CSS frontend with multi-theme support (Light / Dark / Sepia / High Contrast, persisted in `localStorage` with `prefers-color-scheme` default)
+- Temperature charts for all SwitchBot Meter devices using Recharts (theme-aware colors)
+- Time scale switching (hour/day/week/month/year)
+- Auto-refresh every 30 seconds (frontend) with background data collection (backend)
 - Rate limiting protection with exponential backoff
 - All API calls are cached - GET endpoints never call SwitchBot API directly
 
@@ -39,7 +40,7 @@ A fullstack web dashboard to monitor temperature readings from SwitchBot Meter d
    poetry run fastapi dev app/main.py
    ```
 
-### Frontend
+### Frontend (React + Vite + TypeScript + Tailwind CSS)
 
 1. Navigate to the frontend directory:
    ```bash
@@ -51,7 +52,7 @@ A fullstack web dashboard to monitor temperature readings from SwitchBot Meter d
    npm install
    ```
 
-3. Copy `.env.example` to `.env`:
+3. (Optional) Copy `.env.example` to `.env` if you want to override `VITE_API_URL`:
    ```bash
    cp .env.example .env
    ```
@@ -61,7 +62,20 @@ A fullstack web dashboard to monitor temperature readings from SwitchBot Meter d
    npm run dev
    ```
 
-5. Open http://localhost:5173 in your browser
+5. Open http://localhost:5173 in your browser.
+
+6. Build for production (`dist/`):
+   ```bash
+   npm run build
+   ```
+
+7. (Optional) Serve the production build via FastAPI locally:
+   ```bash
+   ln -s ../switchbot-frontend/dist ../switchbot-backend/static
+   cd ../switchbot-backend
+   poetry run fastapi run app/main.py --host 0.0.0.0 --port 8000
+   ```
+   (Remove `switchbot-backend/static` before running `poetry run pytest`.)
 
 ## API Endpoints
 

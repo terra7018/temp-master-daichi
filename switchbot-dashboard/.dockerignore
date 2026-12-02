@@ -1,0 +1,6 @@
+switchbot-frontend/node_modules
+switchbot-frontend/dist
+switchbot-backend/.venv
+switchbot-backend/static
+switchbot-backend/*.db
+**/__pycache__
