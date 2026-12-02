@@ -21,6 +21,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, field_validator, model_validator
 from starlette.background import BackgroundTask
 
@@ -763,7 +764,12 @@ MAX_IMPORT_READINGS_PER_DEVICE = 10000
 MAX_IMPORT_TOTAL_READINGS = 50000
 
 
-def verify_import_token(request: Request) -> None:
+import_bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def verify_import_token(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(import_bearer_scheme),
+) -> None:
     """インポート API 専用の Bearer トークン認証を検証する。"""
     expected_token = os.getenv("IMPORT_API_TOKEN", "")
     if not expected_token:
@@ -772,16 +778,21 @@ def verify_import_token(request: Request) -> None:
             detail="Import endpoint is disabled",
         )
 
-    auth_header = request.headers.get("authorization", "")
-    parts = auth_header.split(" ", 1)
-    if len(parts) != 2 or parts[0].lower() != "bearer" or not parts[1]:
+    if (
+        credentials is None
+        or credentials.scheme.lower() != "bearer"
+        or not credentials.credentials
+    ):
         raise HTTPException(
             status_code=401,
             detail="Unauthorized",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    if not hmac.compare_digest(parts[1].encode("utf-8"), expected_token.encode("utf-8")):
+    if not hmac.compare_digest(
+        credentials.credentials.encode("utf-8"),
+        expected_token.encode("utf-8"),
+    ):
         raise HTTPException(
             status_code=401,
             detail="Unauthorized",

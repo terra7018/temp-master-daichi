@@ -687,3 +687,9 @@ class TestImportDataEndpoint:
         data = response.json()
         assert data["imported_devices"] == 0
         assert data["imported_readings"] == 0
+
+    def test_import_endpoint_declares_bearer_security_in_openapi(self, client):
+        schema = client.get("/openapi.json").json()
+        post_import = schema["paths"]["/api/import"]["post"]
+        assert "security" in post_import
+        assert any("HTTPBearer" in entry for entry in post_import["security"])
