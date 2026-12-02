@@ -1,4 +1,14 @@
-# Build and run backend (serves frontend static files)
+# Stage 1: Build React + Vite + TypeScript frontend
+FROM node:22-alpine AS frontend-builder
+WORKDIR /frontend
+
+COPY switchbot-frontend/package.json switchbot-frontend/package-lock.json ./
+RUN npm ci
+
+COPY switchbot-frontend/ ./
+RUN npm run build
+
+# Stage 2: Build and run backend (serves built frontend static files)
 FROM python:3.12-slim
 WORKDIR /app
 
@@ -14,8 +24,8 @@ RUN poetry config virtualenvs.create true && \
 # Copy backend application code
 COPY switchbot-backend/app/ ./app/
 
-# Copy frontend to root: served at /
-COPY switchbot-frontend/ ./static/
+# Copy built frontend (dist/) to static/: served at /
+COPY --from=frontend-builder /frontend/dist/ ./static/
 
 EXPOSE 8000
 

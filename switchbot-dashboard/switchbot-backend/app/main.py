@@ -19,6 +19,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
@@ -836,11 +837,16 @@ async def backup_database():
                         background=BackgroundTask(os.remove, snapshot_path))
 
 
-# Serve frontend static files if the static directory exists.
+# Serve built frontend static files (Vite dist/) if the static directory exists.
 # Layout under static/:
 #   index.html              -> frontend served at "/"
+#   assets/                 -> bundled JS/CSS served at "/assets/*"
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
-if STATIC_DIR.is_dir():
+if STATIC_DIR.is_dir() and (STATIC_DIR / "index.html").is_file():
+    ASSETS_DIR = STATIC_DIR / "assets"
+    if ASSETS_DIR.is_dir():
+        app.mount("/assets", StaticFiles(directory=ASSETS_DIR), name="assets")
+
     @app.get("/{full_path:path}")
     async def serve_spa(request: Request, full_path: str):
         """Serve the frontend at root."""

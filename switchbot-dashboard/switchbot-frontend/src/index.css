@@ -1,0 +1,269 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Background tokens */
+  --bg-page: #f3f4f6;
+  --bg-surface: #ffffff;
+  --bg-surface-header: #f9fafb;
+  --bg-header: #ffffff;
+  --bg-input: #ffffff;
+  --bg-button-secondary: #ffffff;
+  --bg-button-secondary-hover: #f3f4f6;
+  --bg-info: #eff6ff;
+  --bg-warning: #fffbeb;
+  --bg-danger: #fef2f2;
+  --bg-stale-section: #fffbeb;
+
+  /* Text tokens */
+  --text-primary: #111827;
+  --text-secondary: #374151;
+  --text-muted: #6b7280;
+  --text-on-accent: #ffffff;
+  --text-info: #1e40af;
+  --text-warning: #92400e;
+  --text-danger: #991b1b;
+  --text-stale: #92400e;
+
+  /* Border tokens */
+  --border-default: #e5e7eb;
+  --border-strong: #d1d5db;
+  --border-info: #bfdbfe;
+  --border-warning: #fcd34d;
+  --border-danger: #fecaca;
+  --border-stale: #f59e0b;
+
+  /* Accent & badge tokens */
+  --accent-primary: #2563eb;
+  --accent-primary-hover: #1d4ed8;
+  --badge-temp-bg: #dc2626;
+  --badge-temp-text: #ffffff;
+  --badge-humidity-bg: #0284c7;
+  --badge-humidity-text: #ffffff;
+  --badge-battery-bg: #16a34a;
+  --badge-battery-text: #ffffff;
+  --badge-connected-bg: #16a34a;
+  --badge-connected-text: #ffffff;
+  --badge-disconnected-bg: #dc2626;
+  --badge-disconnected-text: #ffffff;
+  --badge-stale-bg: #d97706;
+  --badge-stale-text: #ffffff;
+  --badge-type-bg: #f3f4f6;
+  --badge-type-text: #4b5563;
+
+  /* Chart tokens */
+  --chart-line: #dc2626;
+  --chart-fill: #dc2626;
+  --chart-fill-opacity: 0.16;
+  --chart-dot: #dc2626;
+  --chart-dot-hover: #0284c7;
+  --chart-grid: rgba(17, 24, 39, 0.08);
+  --chart-axis-text: #6b7280;
+  --chart-tooltip-bg: #ffffff;
+  --chart-tooltip-border: #e5e7eb;
+  --chart-tooltip-text: #111827;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Background tokens */
+  --bg-page: #0f172a;
+  --bg-surface: #1e293b;
+  --bg-surface-header: #162032;
+  --bg-header: #0b1120;
+  --bg-input: #0f172a;
+  --bg-button-secondary: #1e293b;
+  --bg-button-secondary-hover: #334155;
+  --bg-info: #172554;
+  --bg-warning: #451a03;
+  --bg-danger: #450a0a;
+  --bg-stale-section: #2a1808;
+
+  /* Text tokens */
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --text-on-accent: #ffffff;
+  --text-info: #93c5fd;
+  --text-warning: #fcd34d;
+  --text-danger: #fca5a5;
+  --text-stale: #fbbf24;
+
+  /* Border tokens */
+  --border-default: #334155;
+  --border-strong: #475569;
+  --border-info: #1d4ed8;
+  --border-warning: #b45309;
+  --border-danger: #b91c1c;
+  --border-stale: #d97706;
+
+  /* Accent & badge tokens */
+  --accent-primary: #3b82f6;
+  --accent-primary-hover: #60a5fa;
+  --badge-temp-bg: #ef4444;
+  --badge-temp-text: #ffffff;
+  --badge-humidity-bg: #0ea5e9;
+  --badge-humidity-text: #ffffff;
+  --badge-battery-bg: #22c55e;
+  --badge-battery-text: #052e16;
+  --badge-connected-bg: #15803d;
+  --badge-connected-text: #f0fdf4;
+  --badge-disconnected-bg: #b91c1c;
+  --badge-disconnected-text: #fef2f2;
+  --badge-stale-bg: #d97706;
+  --badge-stale-text: #ffffff;
+  --badge-type-bg: #334155;
+  --badge-type-text: #cbd5e1;
+
+  /* Chart tokens */
+  --chart-line: #f87171;
+  --chart-fill: #f87171;
+  --chart-fill-opacity: 0.22;
+  --chart-dot: #f87171;
+  --chart-dot-hover: #38bdf8;
+  --chart-grid: rgba(148, 163, 184, 0.16);
+  --chart-axis-text: #94a3b8;
+  --chart-tooltip-bg: #0f172a;
+  --chart-tooltip-border: #475569;
+  --chart-tooltip-text: #f1f5f9;
+}
+
+[data-theme="sepia"] {
+  color-scheme: light;
+
+  /* Background tokens */
+  --bg-page: #f4ecd8;
+  --bg-surface: #fbf6ea;
+  --bg-surface-header: #efe4cc;
+  --bg-header: #ede1c6;
+  --bg-input: #fffdf7;
+  --bg-button-secondary: #fbf6ea;
+  --bg-button-secondary-hover: #e7d8b9;
+  --bg-info: #eae3cf;
+  --bg-warning: #f6e3b4;
+  --bg-danger: #f5d8d0;
+  --bg-stale-section: #f3e2bc;
+
+  /* Text tokens */
+  --text-primary: #3b2c1a;
+  --text-secondary: #5c4730;
+  --text-muted: #7c654c;
+  --text-on-accent: #fffdf7;
+  --text-info: #4a3d28;
+  --text-warning: #7a4b0b;
+  --text-danger: #8b261d;
+  --text-stale: #7a4b0b;
+
+  /* Border tokens */
+  --border-default: #d8c8a8;
+  --border-strong: #bfa981;
+  --border-info: #c5b48e;
+  --border-warning: #cfa14a;
+  --border-danger: #d49488;
+  --border-stale: #c58b2b;
+
+  /* Accent & badge tokens */
+  --accent-primary: #8c5a2b;
+  --accent-primary-hover: #73471f;
+  --badge-temp-bg: #b8442a;
+  --badge-temp-text: #fffdf7;
+  --badge-humidity-bg: #3b768c;
+  --badge-humidity-text: #fffdf7;
+  --badge-battery-bg: #4d7c3f;
+  --badge-battery-text: #fffdf7;
+  --badge-connected-bg: #4d7c3f;
+  --badge-connected-text: #fffdf7;
+  --badge-disconnected-bg: #a93226;
+  --badge-disconnected-text: #fffdf7;
+  --badge-stale-bg: #b36b16;
+  --badge-stale-text: #fffdf7;
+  --badge-type-bg: #e7d8b9;
+  --badge-type-text: #5c4730;
+
+  /* Chart tokens */
+  --chart-line: #b8442a;
+  --chart-fill: #b8442a;
+  --chart-fill-opacity: 0.18;
+  --chart-dot: #b8442a;
+  --chart-dot-hover: #3b768c;
+  --chart-grid: rgba(92, 71, 48, 0.12);
+  --chart-axis-text: #7c654c;
+  --chart-tooltip-bg: #fbf6ea;
+  --chart-tooltip-border: #bfa981;
+  --chart-tooltip-text: #3b2c1a;
+}
+
+[data-theme="high-contrast"] {
+  color-scheme: dark;
+
+  /* Background tokens */
+  --bg-page: #000000;
+  --bg-surface: #0a0a0a;
+  --bg-surface-header: #141414;
+  --bg-header: #000000;
+  --bg-input: #000000;
+  --bg-button-secondary: #000000;
+  --bg-button-secondary-hover: #1f1f1f;
+  --bg-info: #001a33;
+  --bg-warning: #332400;
+  --bg-danger: #330000;
+  --bg-stale-section: #1f1600;
+
+  /* Text tokens */
+  --text-primary: #ffffff;
+  --text-secondary: #f5f5f5;
+  --text-muted: #d4d4d4;
+  --text-on-accent: #000000;
+  --text-info: #7dd3fc;
+  --text-warning: #fde047;
+  --text-danger: #ff8080;
+  --text-stale: #fde047;
+
+  /* Border tokens */
+  --border-default: #ffffff;
+  --border-strong: #ffffff;
+  --border-info: #38bdf8;
+  --border-warning: #fde047;
+  --border-danger: #ff4d4d;
+  --border-stale: #fde047;
+
+  /* Accent & badge tokens */
+  --accent-primary: #fde047;
+  --accent-primary-hover: #facc15;
+  --badge-temp-bg: #ff4d4d;
+  --badge-temp-text: #000000;
+  --badge-humidity-bg: #38bdf8;
+  --badge-humidity-text: #000000;
+  --badge-battery-bg: #4ade80;
+  --badge-battery-text: #000000;
+  --badge-connected-bg: #4ade80;
+  --badge-connected-text: #000000;
+  --badge-disconnected-bg: #ff4d4d;
+  --badge-disconnected-text: #000000;
+  --badge-stale-bg: #fde047;
+  --badge-stale-text: #000000;
+  --badge-type-bg: #262626;
+  --badge-type-text: #ffffff;
+
+  /* Chart tokens */
+  --chart-line: #fde047;
+  --chart-fill: #fde047;
+  --chart-fill-opacity: 0.2;
+  --chart-dot: #fde047;
+  --chart-dot-hover: #38bdf8;
+  --chart-grid: rgba(255, 255, 255, 0.25);
+  --chart-axis-text: #ffffff;
+  --chart-tooltip-bg: #000000;
+  --chart-tooltip-border: #fde047;
+  --chart-tooltip-text: #ffffff;
+}
+
+body {
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  transition: background-color 150ms ease, color 150ms ease;
+}
