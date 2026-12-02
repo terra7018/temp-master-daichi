@@ -95,7 +95,11 @@ backup_database() {
     fi
     
     if [ "$http_code" = "200" ]; then
-        mv "$tmp_file" "$backup_file"
+        if ! mv "$tmp_file" "$backup_file"; then
+            echo "[$(date '+%Y-%m-%d %H:%M:%S')] Backup failed: could not save $backup_file"
+            rm -f "$tmp_file"
+            return 1
+        fi
         local file_size=$(ls -lh "$backup_file" | awk '{print $5}')
         echo "[$(date '+%Y-%m-%d %H:%M:%S')] Backup successful: $backup_file ($file_size)"
         
