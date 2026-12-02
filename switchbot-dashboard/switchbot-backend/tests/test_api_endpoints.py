@@ -649,3 +649,54 @@ class TestImportDataLimits:
 
         assert response.status_code == 200
         assert response.json()["imported_readings"] == 2
+
+    def test_import_rejects_invalid_json(self, client, reset_data_store):
+        response = client.post(
+            "/api/import",
+            content=b"{not json",
+            headers={**ADMIN_HEADERS, "Content-Type": "application/json"},
+        )
+
+        assert response.status_code == 422
+
+    def test_import_rejects_body_over_size_limit(self, client, reset_data_store, monkeypatch):
+        monkeypatch.setattr(main_module, "IMPORT_MAX_BODY_BYTES", 64)
+
+        response = client.post("/api/import", json=_valid_import_payload(), headers=ADMIN_HEADERS)
+
+        assert response.status_code == 413
+        assert data_store.devices == {}
+
+    def test_import_rejects_streamed_body_over_size_limit(self, client, reset_data_store, monkeypatch):
+        monkeypatch.setattr(main_module, "IMPORT_MAX_BODY_BYTES", 64)
+
+        def chunks():
+            yield b'{"devices": ['
+            yield b" " * 128
+            yield b"]}"
+
+        response = client.post(
+            "/api/import",
+            content=chunks(),
+            headers={**ADMIN_HEADERS, "Content-Type": "application/json"},
+        )
+
+        assert response.status_code == 413
+        assert data_store.devices == {}
+
+
+class TestImportDataBodyNotReadBeforeAuth:
+    def test_unauthenticated_request_does_not_read_body(self, client, reset_data_store, admin_token):
+        with patch.object(main_module, "_read_body_with_limit", AsyncMock()) as read_body:
+            response = client.post("/api/import", json=_valid_import_payload())
+
+        assert response.status_code == 401
+        read_body.assert_not_called()
+
+    def test_disabled_endpoint_does_not_read_body(self, client, reset_data_store, monkeypatch):
+        monkeypatch.delenv("ADMIN_API_TOKEN", raising=False)
+        with patch.object(main_module, "_read_body_with_limit", AsyncMock()) as read_body:
+            response = client.post("/api/import", json=_valid_import_payload(), headers=ADMIN_HEADERS)
+
+        assert response.status_code == 503
+        read_body.assert_not_called()

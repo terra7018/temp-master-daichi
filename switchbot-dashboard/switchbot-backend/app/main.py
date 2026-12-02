@@ -17,9 +17,10 @@ from dotenv import load_dotenv
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from starlette.background import BackgroundTask
 
 from app.alerts import post_error_alert
@@ -757,6 +758,7 @@ IMPORT_MAX_DEVICES = 100
 IMPORT_MAX_READINGS_PER_DEVICE = 10000
 IMPORT_MIN_TEMPERATURE = -50.0
 IMPORT_MAX_TEMPERATURE = 100.0
+IMPORT_MAX_BODY_BYTES = 10 * 1024 * 1024
 
 
 class ImportReadingData(BaseModel):
@@ -782,9 +784,34 @@ class ImportData(BaseModel):
     devices: list[ImportDeviceData] = Field(max_length=IMPORT_MAX_DEVICES)
 
 
+async def _read_body_with_limit(request: Request, limit: int) -> bytes:
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            declared = int(content_length)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid Content-Length header")
+        if declared > limit:
+            raise HTTPException(status_code=413, detail="Request body too large")
+
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > limit:
+            raise HTTPException(status_code=413, detail="Request body too large")
+    return bytes(body)
+
+
 @app.post("/api/import", dependencies=[Depends(require_admin_token)])
-async def import_data(data: ImportData):
+async def import_data(request: Request):
     """Import historical data from another backend instance."""
+    # 認証依存を通過した後にだけ本文を読み込むため、本文はパラメータで受け取らない
+    body = await _read_body_with_limit(request, IMPORT_MAX_BODY_BYTES)
+    try:
+        data = ImportData.model_validate_json(body)
+    except ValidationError as e:
+        raise RequestValidationError(e.errors(include_url=False))
+
     imported_devices = 0
     imported_readings = 0
     
