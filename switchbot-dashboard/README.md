@@ -5,7 +5,7 @@ A fullstack web dashboard to monitor temperature readings from SwitchBot Meter d
 ## Features
 
 - Temperature charts for all SwitchBot Meter devices using Recharts
-- Time scale switching (hour/day/month/year)
+- Time scale switching (hour/day/week/month/year)
 - Auto-refresh every 30 seconds (frontend) with background data collection every 2 minutes (backend)
 - Rate limiting protection with exponential backoff
 - All API calls are cached - GET endpoints never call SwitchBot API directly
@@ -51,17 +51,25 @@ A fullstack web dashboard to monitor temperature readings from SwitchBot Meter d
    npm install
    ```
 
-3. Copy `.env.example` to `.env`:
+3. (Optional) Copy `.env.example` to `.env`. `VITE_API_URL` is empty by default so all API calls use same-origin relative paths; `npm run dev` proxies `/api` to `VITE_DEV_PROXY_TARGET` (default `http://localhost:8000`).
    ```bash
    cp .env.example .env
    ```
 
-4. Start the development server:
+4. Start the development server (backend must be running):
    ```bash
    npm run dev
    ```
 
 5. Open http://localhost:5173 in your browser
+
+Other scripts: `npm run build` (type-check + production build to `dist/`), `npm run lint`, `npm run typecheck`.
+
+The frontend is React + TypeScript + Vite, styled with Tailwind CSS v4, charts with Recharts and data fetching with TanStack Query. Themes (`light` / `dark` / `industrial`) are CSS variables keyed on `data-theme` in `src/index.css`.
+
+### Docker
+
+`Dockerfile` is multi-stage: it builds the frontend with `node:22-alpine` and copies `dist/` into the backend image's `static/`, which FastAPI serves at `/` with SPA fallback.
 
 ## API Endpoints
 

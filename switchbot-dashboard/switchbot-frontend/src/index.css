@@ -1,0 +1,173 @@
+@import 'tailwindcss';
+
+/*
+ * Themes are selected via `data-theme` on <html>. Every color used by the UI and the charts
+ * is a CSS variable here, so adding/adjusting a theme only touches this file.
+ */
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+  --background: #f4f5f7;
+  --foreground: #1f2328;
+  --header: #ffffff;
+  --header-foreground: #1f2328;
+  --card: #ffffff;
+  --card-header: #f8f9fa;
+  --card-foreground: #1f2328;
+  --input: #ffffff;
+  --muted: #eceef1;
+  --muted-foreground: #6b7280;
+  --border: #d9dde3;
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --success: #16a34a;
+  --success-foreground: #ffffff;
+  --success-soft: #ecfdf3;
+  --success-soft-foreground: #166534;
+  --danger: #dc2626;
+  --danger-foreground: #ffffff;
+  --danger-soft: #fef2f2;
+  --danger-soft-foreground: #991b1b;
+  --warning: #f59e0b;
+  --warning-foreground: #1f2328;
+  --warning-soft: #fffbeb;
+  --warning-soft-foreground: #8a5a00;
+  --info: #0ea5e9;
+  --info-soft: #f0f9ff;
+  --info-soft-foreground: #075985;
+  --temperature: #dc2626;
+  --temperature-foreground: #ffffff;
+  --humidity: #0284c7;
+  --humidity-foreground: #ffffff;
+  --chart-temperature: #dc2626;
+  --chart-humidity: #0284c7;
+  --chart-grid: rgba(0, 0, 0, 0.08);
+  --chart-axis: #6b7280;
+  --font-body: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --background: #0f1218;
+  --foreground: #e5e7eb;
+  --header: #161a22;
+  --header-foreground: #f3f4f6;
+  --card: #161a22;
+  --card-header: #1b2029;
+  --card-foreground: #e5e7eb;
+  --input: #0f1218;
+  --muted: #232a35;
+  --muted-foreground: #9ca3af;
+  --border: #2b3340;
+  --primary: #3b82f6;
+  --primary-foreground: #ffffff;
+  --success: #22c55e;
+  --success-foreground: #04210f;
+  --success-soft: #0b2416;
+  --success-soft-foreground: #86efac;
+  --danger: #ef4444;
+  --danger-foreground: #ffffff;
+  --danger-soft: #2a1215;
+  --danger-soft-foreground: #fca5a5;
+  --warning: #f59e0b;
+  --warning-foreground: #1a1204;
+  --warning-soft: #261c09;
+  --warning-soft-foreground: #fcd34d;
+  --info: #38bdf8;
+  --info-soft: #0b1f2c;
+  --info-soft-foreground: #7dd3fc;
+  --temperature: #f87171;
+  --temperature-foreground: #1a0606;
+  --humidity: #38bdf8;
+  --humidity-foreground: #04131c;
+  --chart-temperature: #f87171;
+  --chart-humidity: #38bdf8;
+  --chart-grid: rgba(255, 255, 255, 0.08);
+  --chart-axis: #9ca3af;
+}
+
+/* High-contrast control-room look: pure black, amber/cyan signal colors, monospace type. */
+[data-theme='industrial'] {
+  color-scheme: dark;
+  --background: #000000;
+  --foreground: #f5f5f5;
+  --header: #0a0a0a;
+  --header-foreground: #ffc400;
+  --card: #0a0a0a;
+  --card-header: #141414;
+  --card-foreground: #f5f5f5;
+  --input: #000000;
+  --muted: #1f1f1f;
+  --muted-foreground: #c7c7c7;
+  --border: #5c5c5c;
+  --primary: #ffc400;
+  --primary-foreground: #000000;
+  --success: #00e676;
+  --success-foreground: #000000;
+  --success-soft: #001a0d;
+  --success-soft-foreground: #69ffb0;
+  --danger: #ff3b30;
+  --danger-foreground: #000000;
+  --danger-soft: #1f0503;
+  --danger-soft-foreground: #ff8a80;
+  --warning: #ffc400;
+  --warning-foreground: #000000;
+  --warning-soft: #1a1400;
+  --warning-soft-foreground: #ffd54f;
+  --info: #00e5ff;
+  --info-soft: #001a1f;
+  --info-soft-foreground: #84ffff;
+  --temperature: #ff6d00;
+  --temperature-foreground: #000000;
+  --humidity: #00e5ff;
+  --humidity-foreground: #000000;
+  --chart-temperature: #ff9100;
+  --chart-humidity: #00e5ff;
+  --chart-grid: rgba(255, 255, 255, 0.18);
+  --chart-axis: #e0e0e0;
+  --font-body: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, 'Noto Sans Mono CJK JP', monospace;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-header: var(--header);
+  --color-header-foreground: var(--header-foreground);
+  --color-card: var(--card);
+  --color-card-header: var(--card-header);
+  --color-card-foreground: var(--card-foreground);
+  --color-input: var(--input);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-soft: var(--success-soft);
+  --color-success-soft-foreground: var(--success-soft-foreground);
+  --color-danger: var(--danger);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-soft-foreground: var(--danger-soft-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-soft-foreground: var(--warning-soft-foreground);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-info-soft-foreground: var(--info-soft-foreground);
+  --color-temperature: var(--temperature);
+  --color-temperature-foreground: var(--temperature-foreground);
+  --color-humidity: var(--humidity);
+  --color-humidity-foreground: var(--humidity-foreground);
+  --font-sans: var(--font-body);
+}
+
+html {
+  background-color: var(--background);
+}
+
+body {
+  font-family: var(--font-body);
+}
