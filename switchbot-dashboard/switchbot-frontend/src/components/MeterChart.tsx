@@ -19,7 +19,7 @@ export function MeterChart({ history, timeScale }: MeterChartProps) {
 
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <ComposedChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: -12 }}>
+      <ComposedChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
         <defs>
           <linearGradient id="temperature-fill" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={c.temperature} stopOpacity={0.3} />
@@ -42,7 +42,8 @@ export function MeterChart({ history, timeScale }: MeterChartProps) {
           tick={tick}
           stroke={c.grid}
           domain={['auto', 'auto']}
-          tickFormatter={(v: number) => `${v}°`}
+          allowDecimals={false}
+          tickFormatter={(v: number) => `${Math.round(v)}°`}
           width={44}
         />
         <YAxis
@@ -51,7 +52,7 @@ export function MeterChart({ history, timeScale }: MeterChartProps) {
           tick={tick}
           stroke={c.grid}
           domain={[0, 100]}
-          tickFormatter={(v: number) => `${v}%`}
+          tickFormatter={(v: number) => `${Math.round(v)}%`}
           width={40}
         />
         <Tooltip
