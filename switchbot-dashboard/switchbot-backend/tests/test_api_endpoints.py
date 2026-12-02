@@ -604,6 +604,18 @@ class TestImportDataLimits:
         assert response.status_code == 422
         assert data_store.devices == {}
 
+    def test_import_ignores_unknown_fields_and_rejects_nan(self, client, reset_data_store):
+        payload = _valid_import_payload()
+        payload["padding"] = [{"a": 1}] * 1000
+        response = client.post("/api/import", json=payload, headers=ADMIN_HEADERS)
+        assert response.status_code == 200
+
+        body = json.dumps(_valid_import_payload()).replace("25.5", "NaN").encode()
+        response = client.post(
+            "/api/import", content=body, headers={**ADMIN_HEADERS, "Content-Type": "application/json"}
+        )
+        assert response.status_code == 422
+
     def test_import_stops_validation_at_first_invalid_item(self, client, reset_data_store):
         bad = {"timestamp": "x", "temperature": 999, "humidity": 999, "battery": 999}
         payload = {

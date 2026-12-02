@@ -790,6 +790,15 @@ class ImportData(BaseModel):
     devices: list[ImportDeviceData] = Field(max_length=IMPORT_MAX_DEVICES, fail_fast=True)
 
 
+def _json_safe_input(value):
+    """NaN/Infinity などエラー応答の JSON 化で 500 になる入力値を None に置き換える"""
+    try:
+        json.dumps(value, allow_nan=False)
+    except (TypeError, ValueError):
+        return None
+    return value
+
+
 async def _read_body_with_limit(request: Request, limit: int) -> bytes:
     content_length = request.headers.get("content-length")
     if content_length is not None:
@@ -838,19 +847,19 @@ async def import_data(request: Request):
     """Import historical data from another backend instance."""
     # 認証依存を通過した後にだけ本文を読み込むため、本文はパラメータで受け取らない
     body = await _read_body_with_limit(request, IMPORT_MAX_BODY_BYTES)
+    # Pydantic の JSON パーサーで直接検証し、未使用フィールドを Python オブジェクトに展開しない。
+    # 不正な UTF-8 や孤立サロゲートもここで json_invalid として拒否される
     try:
-        payload = json.loads(body)
-        # 孤立サロゲートは UTF-8 にできず、エラー応答や DB 保存で 500 になるため拒否する
-        json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    except (json.JSONDecodeError, UnicodeDecodeError, UnicodeEncodeError):
-        raise RequestValidationError(
-            [{"type": "json_invalid", "loc": ("body",), "msg": "JSON decode error", "input": {}}]
-        )
-    try:
-        data = ImportData.model_validate(payload)
+        data = ImportData.model_validate_json(body.removeprefix(b"\xef\xbb\xbf"))
     except ValidationError as e:
+        errors = e.errors(include_url=False)
+        if any(err["type"] == "json_invalid" for err in errors):
+            # 元の本文（bytes）をエラー応答に含めると 500 になり得るため固定値を返す
+            raise RequestValidationError(
+                [{"type": "json_invalid", "loc": ("body",), "msg": "JSON decode error", "input": {}}]
+            )
         raise RequestValidationError(
-            [{**err, "loc": ("body", *err["loc"])} for err in e.errors(include_url=False)]
+            [{**err, "loc": ("body", *err["loc"]), "input": _json_safe_input(err.get("input"))} for err in errors]
         )
 
     imported_devices = 0
