@@ -112,7 +112,7 @@ class TestBackupSnapshot:
         response = client.get("/api/backup", headers=_auth())
 
         assert response.status_code == 200
-        assert list(backup_env.glob("*.db")) == []
+        assert list(backup_env.iterdir()) == []
 
     def test_snapshot_contains_tables(self, client, tmp_path):
         response = client.get("/api/backup", headers=_auth())
@@ -132,18 +132,22 @@ class TestBackupSnapshot:
 
     def test_stale_snapshots_are_cleaned_up(self, client, backup_env):
         backup_env.mkdir(parents=True)
-        stale = backup_env / "switchbot_backup_20000101_000000_deadbeef.db"
-        fresh = backup_env / "switchbot_backup_20990101_000000_cafebabe.db"
-        stale.write_bytes(b"x")
-        fresh.write_bytes(b"x")
+        prefix = main_module.SNAPSHOT_PREFIX
+        stale = backup_env / f"{prefix}deadbeef.db"
+        fresh = backup_env / f"{prefix}cafebabe.db"
+        downloaded = backup_env / "switchbot_backup_20000101_000000_deadbeef.db"
         old = time.time() - main_module.BACKUP_STALE_SECONDS - 60
+        for path in (stale, fresh, downloaded):
+            path.write_bytes(b"x")
         os.utime(stale, (old, old))
+        os.utime(downloaded, (old, old))
 
         response = client.get("/api/backup", headers=_auth())
 
         assert response.status_code == 200
         assert not stale.exists()
         assert fresh.exists()
+        assert downloaded.exists()
 
     async def test_concurrent_snapshots_are_serialized(self, backup_env, monkeypatch):
         active = 0

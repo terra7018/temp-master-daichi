@@ -822,6 +822,8 @@ async def import_data(data: ImportData):
 BACKUP_DIR = os.getenv("BACKUP_DIR", os.path.join(os.path.dirname(os.path.abspath(DB_PATH)), "backups"))
 # 送信途中の切断などで削除されずに残ったスナップショットを掃除するまでの猶予（秒）
 BACKUP_STALE_SECONDS = 600
+# 一時スナップショット専用の接頭辞（取得済みバックアップと同じディレクトリでも掃除対象を区別する）
+SNAPSHOT_PREFIX = ".snapshot_"
 
 _backup_lock = asyncio.Lock()
 
@@ -852,7 +854,7 @@ def _remove_file_quietly(path: str) -> None:
 
 def _cleanup_stale_snapshots() -> None:
     cutoff = time.time() - BACKUP_STALE_SECONDS
-    for entry in Path(BACKUP_DIR).glob("switchbot_backup_*.db"):
+    for entry in Path(BACKUP_DIR).glob(f"{SNAPSHOT_PREFIX}*.db"):
         try:
             if entry.stat().st_mtime < cutoff:
                 entry.unlink()
@@ -867,8 +869,9 @@ async def backup_database(request: Request):
     if not os.path.exists(DB_PATH):
         raise HTTPException(status_code=404, detail="Database file not found")
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    filename = f"switchbot_backup_{timestamp}_{uuid.uuid4().hex[:8]}.db"
-    snapshot_path = os.path.join(BACKUP_DIR, filename)
+    snapshot_id = uuid.uuid4().hex
+    filename = f"switchbot_backup_{timestamp}_{snapshot_id[:8]}.db"
+    snapshot_path = os.path.join(BACKUP_DIR, f"{SNAPSHOT_PREFIX}{snapshot_id}.db")
     # 同時実行によるディスク/IO 圧迫を防ぐため、スナップショット作成は直列化する
     async with _backup_lock:
         os.makedirs(BACKUP_DIR, exist_ok=True)
