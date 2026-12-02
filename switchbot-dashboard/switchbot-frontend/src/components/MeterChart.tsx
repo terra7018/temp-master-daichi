@@ -13,7 +13,8 @@ export function MeterChart({ history, timeScale }: MeterChartProps) {
   const data = history.map((r) => ({
     time: new Date(r.timestamp).getTime(),
     temperature: r.temperature,
-    humidity: r.humidity,
+    // The backend stores a missing humidity value as 0; plot it as a gap instead of 0%.
+    humidity: r.humidity === 0 ? null : r.humidity,
   }))
   const tick = { fontSize: 10, fill: c.axis }
 
