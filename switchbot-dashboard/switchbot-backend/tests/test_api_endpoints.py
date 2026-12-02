@@ -719,6 +719,37 @@ class TestImportDataLimits:
 
 
 class TestImportDataBodyNotReadBeforeAuth:
+    @staticmethod
+    def _spy_client(received: list) -> TestClient:
+        async def spy_app(scope, receive, send):
+            async def spy_receive():
+                message = await receive()
+                if message["type"] == "http.request":
+                    received.append(message)
+                return message
+
+            await main_module.app(scope, spy_receive, send)
+
+        return TestClient(spy_app)
+
+    def test_unauthenticated_request_never_receives_body(self, reset_data_store, admin_token):
+        received: list = []
+
+        response = self._spy_client(received).post("/api/import", json=_valid_import_payload())
+
+        assert response.status_code == 401
+        assert received == []
+
+    def test_authenticated_request_receives_body(self, reset_data_store, admin_token):
+        received: list = []
+
+        response = self._spy_client(received).post(
+            "/api/import", json=_valid_import_payload(), headers=ADMIN_HEADERS
+        )
+
+        assert response.status_code == 200
+        assert received != []
+
     def test_unauthenticated_request_does_not_read_body(self, client, reset_data_store, admin_token):
         with patch.object(main_module, "_read_body_with_limit", AsyncMock()) as read_body:
             response = client.post("/api/import", json=_valid_import_payload())
