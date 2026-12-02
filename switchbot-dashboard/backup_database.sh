@@ -154,7 +154,9 @@ if [ "$LOOP_MODE" = true ]; then
     while true; do
         backup_database
         echo "[$(date '+%Y-%m-%d %H:%M:%S')] Next backup in ${INTERVAL} seconds..."
-        sleep "$INTERVAL"
+        # バックグラウンドで待機し、待機中でも SIGTERM / Ctrl+C ですぐに停止できるようにする
+        sleep "$INTERVAL" &
+        wait $!
     done
 else
     backup_database
