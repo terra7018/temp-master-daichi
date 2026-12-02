@@ -835,7 +835,9 @@ async def import_data(request: Request):
     body = await _read_body_with_limit(request, IMPORT_MAX_BODY_BYTES)
     try:
         payload = json.loads(body)
-    except (json.JSONDecodeError, UnicodeDecodeError):
+        # 孤立サロゲートは UTF-8 にできず、エラー応答や DB 保存で 500 になるため拒否する
+        json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    except (json.JSONDecodeError, UnicodeDecodeError, UnicodeEncodeError):
         raise RequestValidationError(
             [{"type": "json_invalid", "loc": ("body",), "msg": "JSON decode error", "input": {}}]
         )

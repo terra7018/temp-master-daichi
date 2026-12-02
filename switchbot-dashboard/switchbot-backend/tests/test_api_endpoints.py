@@ -1,3 +1,4 @@
+import json
 import time
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
@@ -669,9 +670,22 @@ class TestImportDataLimits:
         assert response.status_code == 422
         assert data_store.devices == {}
 
-    def test_import_accepts_utf8_bom(self, client, reset_data_store):
-        import json
+    @pytest.mark.parametrize("field", ["device_id", "device_name"])
+    def test_import_rejects_lone_surrogate(self, client, reset_data_store, field):
+        payload = _valid_import_payload()
+        payload["devices"][0][field] = "PLACEHOLDER"
+        body = json.dumps(payload).replace("PLACEHOLDER", "\\ud800" + "x" * 300).encode("ascii")
 
+        response = client.post(
+            "/api/import",
+            content=body,
+            headers={**ADMIN_HEADERS, "Content-Type": "application/json"},
+        )
+
+        assert response.status_code == 422
+        assert data_store.devices == {}
+
+    def test_import_accepts_utf8_bom(self, client, reset_data_store):
         body = b"\xef\xbb\xbf" + json.dumps(_valid_import_payload()).encode("utf-8")
 
         response = client.post(
