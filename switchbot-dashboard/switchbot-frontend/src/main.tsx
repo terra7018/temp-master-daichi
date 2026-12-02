@@ -11,7 +11,8 @@ const queryClient = new QueryClient({
     queries: {
       // 旧実装はエラー時に即座に Disconnected 表示していたため、リトライは1回に抑える
       retry: 1,
-      refetchOnWindowFocus: false,
+      // バックグラウンド中はポーリングが止まるため、タブ復帰時に最新値を取り直す
+      refetchOnWindowFocus: true,
     },
   },
 })
