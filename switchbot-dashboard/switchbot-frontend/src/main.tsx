@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import './index.css'
 import { describeError } from './lib/api'
-import { showToast } from './lib/toast'
+import { dismissToast, showToast } from './lib/toast'
 import { ThemeProvider } from './theme/ThemeProvider'
 
 declare module '@tanstack/react-query' {
@@ -20,6 +20,7 @@ const queryClient = new QueryClient({
       const prefix = query.meta?.errorMessage ?? 'Request failed'
       showToast(`${prefix}: ${describeError(error)}`, 'error', `query:${query.queryHash}`)
     },
+    onSuccess: (_data, query) => dismissToast(`query:${query.queryHash}`),
   }),
   defaultOptions: {
     queries: {
