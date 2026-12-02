@@ -2,6 +2,7 @@ import asyncio
 import os
 import sqlite3
 
+import aiosqlite
 import pytest
 from fastapi.testclient import TestClient
 
@@ -73,6 +74,11 @@ class TestBackupAuth:
 
 
 class TestBackupConcurrency:
+    @pytest.fixture(autouse=True)
+    def fresh_backup_lock(self, monkeypatch):
+        # asyncio.Lock は最初に待機したイベントループに紐づくため、テストごとに作り直す
+        monkeypatch.setattr(main_module, "_backup_lock", asyncio.Lock())
+
     async def test_concurrent_backups_use_unique_snapshot_paths(self, reset_data_store, tmp_path, monkeypatch):
         backup_dir = tmp_path / "backups"
         monkeypatch.setattr(main_module, "BACKUP_DIR", str(backup_dir))
@@ -84,3 +90,25 @@ class TestBackupConcurrency:
         assert all(os.path.dirname(p) == str(backup_dir) for p in paths)
         assert all(os.path.exists(p) for p in paths)
         assert all(r.filename.startswith("switchbot_backup_") for r in responses)
+
+    async def test_concurrent_backups_are_serialized(self, reset_data_store, tmp_path, monkeypatch):
+        monkeypatch.setattr(main_module, "BACKUP_DIR", str(tmp_path / "backups"))
+        original_backup = aiosqlite.Connection.backup
+        active = 0
+        max_active = 0
+
+        async def tracking_backup(self, target, *args, **kwargs):
+            nonlocal active, max_active
+            active += 1
+            max_active = max(max_active, active)
+            try:
+                await asyncio.sleep(0.01)
+                return await original_backup(self, target, *args, **kwargs)
+            finally:
+                active -= 1
+
+        monkeypatch.setattr(aiosqlite.Connection, "backup", tracking_backup)
+
+        await asyncio.gather(*(main_module.backup_database() for _ in range(5)))
+
+        assert max_active == 1
