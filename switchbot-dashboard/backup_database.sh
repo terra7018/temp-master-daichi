@@ -70,11 +70,21 @@ backup_database() {
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] Starting backup..."
     
     # ヘッダは標準入力経由で渡し、トークンがプロセス一覧（ps）に表示されないようにする
-    local http_code
+    # 転送途中の失敗で不完全なファイルが残らないよう、一時ファイルに保存してから確定する
+    local tmp_file="${backup_file}.part"
+    local http_code curl_rc
     http_code=$(printf 'Authorization: Bearer %s\n' "$BACKUP_API_TOKEN" \
-        | curl -s -w "%{http_code}" -o "$backup_file" -H @- "$BACKEND_URL/api/backup")
+        | curl -s -w "%{http_code}" -o "$tmp_file" -H @- "$BACKEND_URL/api/backup")
+    curl_rc=$?
+    
+    if [ "$curl_rc" -ne 0 ]; then
+        echo "[$(date '+%Y-%m-%d %H:%M:%S')] Backup failed: curl exited with code $curl_rc (HTTP status: $http_code)"
+        rm -f "$tmp_file"
+        return 1
+    fi
     
     if [ "$http_code" = "200" ]; then
+        mv "$tmp_file" "$backup_file"
         local file_size=$(ls -lh "$backup_file" | awk '{print $5}')
         echo "[$(date '+%Y-%m-%d %H:%M:%S')] Backup successful: $backup_file ($file_size)"
         
@@ -99,7 +109,7 @@ backup_database() {
                 echo "[$(date '+%Y-%m-%d %H:%M:%S')] Backup failed with HTTP status: $http_code"
                 ;;
         esac
-        rm -f "$backup_file"
+        rm -f "$tmp_file"
         return 1
     fi
 }
