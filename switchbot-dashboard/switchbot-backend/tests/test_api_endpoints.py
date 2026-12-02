@@ -1,3 +1,4 @@
+import json
 import time
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
@@ -349,7 +350,21 @@ class TestGetStatusEndpoint:
             assert data["backoff_remaining"] == 0
 
 
+TEST_ADMIN_TOKEN = "test-admin-token"
+ADMIN_HEADERS = {"Authorization": f"Bearer {TEST_ADMIN_TOKEN}"}
+
+
+@pytest.fixture
+def admin_token(monkeypatch):
+    monkeypatch.setenv("ADMIN_API_TOKEN", TEST_ADMIN_TOKEN)
+    return TEST_ADMIN_TOKEN
+
+
 class TestImportDataEndpoint:
+    @pytest.fixture(autouse=True)
+    def _enable_admin_token(self, admin_token):
+        pass
+
     async def test_import_data_creates_devices(self, client, reset_data_store, temp_db_path):
         original_db_path = main_module.DB_PATH
         main_module.DB_PATH = temp_db_path
@@ -372,7 +387,7 @@ class TestImportDataEndpoint:
                 ]
             }
             
-            response = client.post("/api/import", json=import_data)
+            response = client.post("/api/import", json=import_data, headers=ADMIN_HEADERS)
             
             assert response.status_code == 200
             data = response.json()
@@ -416,7 +431,7 @@ class TestImportDataEndpoint:
                 ]
             }
             
-            response = client.post("/api/import", json=import_data)
+            response = client.post("/api/import", json=import_data, headers=ADMIN_HEADERS)
             
             assert response.status_code == 200
             data = response.json()
@@ -449,7 +464,7 @@ class TestImportDataEndpoint:
                 ]
             }
             
-            response = client.post("/api/import", json=import_data)
+            response = client.post("/api/import", json=import_data, headers=ADMIN_HEADERS)
             
             assert response.status_code == 200
             data = response.json()
@@ -463,9 +478,390 @@ class TestImportDataEndpoint:
     def test_import_data_empty_devices(self, client, reset_data_store):
         import_data = {"devices": []}
         
-        response = client.post("/api/import", json=import_data)
+        response = client.post("/api/import", json=import_data, headers=ADMIN_HEADERS)
         
         assert response.status_code == 200
         data = response.json()
         assert data["imported_devices"] == 0
         assert data["imported_readings"] == 0
+
+
+def _valid_import_payload(device_id: str = "device-001") -> dict:
+    return {
+        "devices": [
+            {
+                "device_id": device_id,
+                "device_name": "Imported Meter",
+                "device_type": "Meter",
+                "readings": [
+                    {
+                        "timestamp": "2024-01-01T12:00:00Z",
+                        "temperature": 25.5,
+                        "humidity": 60,
+                        "battery": 85,
+                    }
+                ],
+            }
+        ]
+    }
+
+
+class TestImportDataAuth:
+    def test_import_disabled_when_token_not_configured(self, client, reset_data_store, monkeypatch):
+        monkeypatch.delenv("ADMIN_API_TOKEN", raising=False)
+
+        response = client.post("/api/import", json=_valid_import_payload(), headers=ADMIN_HEADERS)
+
+        assert response.status_code == 404
+        assert "device-001" not in data_store.devices
+
+    def test_import_disabled_does_not_send_error_alert(self, client, reset_data_store, monkeypatch):
+        monkeypatch.delenv("ADMIN_API_TOKEN", raising=False)
+
+        with patch.object(main_module, "post_error_alert", AsyncMock()) as alert:
+            response = client.post("/api/import", json=_valid_import_payload())
+
+        assert response.status_code == 404
+        alert.assert_not_called()
+
+    def test_import_disabled_when_token_is_blank(self, client, reset_data_store, monkeypatch):
+        monkeypatch.setenv("ADMIN_API_TOKEN", "   ")
+
+        response = client.post(
+            "/api/import", json=_valid_import_payload(), headers={"Authorization": "Bearer    "}
+        )
+
+        assert response.status_code == 404
+        assert "device-001" not in data_store.devices
+
+    def test_import_rejects_missing_authorization(self, client, reset_data_store, admin_token):
+        response = client.post("/api/import", json=_valid_import_payload())
+
+        assert response.status_code == 401
+        assert response.headers.get("www-authenticate") == "Bearer"
+        assert "device-001" not in data_store.devices
+
+    def test_import_rejects_non_bearer_scheme(self, client, reset_data_store, admin_token):
+        response = client.post(
+            "/api/import",
+            json=_valid_import_payload(),
+            headers={"Authorization": f"Basic {TEST_ADMIN_TOKEN}"},
+        )
+
+        assert response.status_code == 401
+        assert "device-001" not in data_store.devices
+
+    def test_import_rejects_wrong_token(self, client, reset_data_store, admin_token):
+        response = client.post(
+            "/api/import",
+            json=_valid_import_payload(),
+            headers={"Authorization": "Bearer wrong-token"},
+        )
+
+        assert response.status_code == 403
+        assert "device-001" not in data_store.devices
+
+    def test_import_auth_checked_before_body_validation(self, client, reset_data_store, admin_token):
+        response = client.post("/api/import", json={"devices": "invalid"})
+
+        assert response.status_code == 401
+
+    def test_import_succeeds_with_valid_token(self, client, reset_data_store, admin_token):
+        response = client.post("/api/import", json=_valid_import_payload(), headers=ADMIN_HEADERS)
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["imported_devices"] == 1
+        assert data["imported_readings"] == 1
+        assert "device-001" in data_store.devices
+
+
+class TestImportDataLimits:
+    @pytest.fixture(autouse=True)
+    def _enable_admin_token(self, admin_token):
+        pass
+
+    def test_import_rejects_too_many_devices(self, client, reset_data_store):
+        payload = {
+            "devices": [
+                {"device_id": f"device-{i}", "device_name": "M", "device_type": "Meter"}
+                for i in range(main_module.IMPORT_MAX_DEVICES + 1)
+            ]
+        }
+
+        response = client.post("/api/import", json=payload, headers=ADMIN_HEADERS)
+
+        assert response.status_code == 422
+        assert data_store.devices == {}
+
+    def test_import_rejects_too_many_readings(self, client, reset_data_store):
+        payload = _valid_import_payload()
+        reading = payload["devices"][0]["readings"][0]
+        payload["devices"][0]["readings"] = [reading] * (main_module.IMPORT_MAX_READINGS_PER_DEVICE + 1)
+
+        response = client.post("/api/import", json=payload, headers=ADMIN_HEADERS)
+
+        assert response.status_code == 422
+        assert data_store.devices == {}
+
+    @pytest.mark.parametrize("encoding", ["utf-16", "utf-16-le", "utf-16-be", "utf-32", "utf-32-le", "utf-32-be"])
+    def test_import_accepts_utf16_and_utf32(self, client, reset_data_store, encoding):
+        payload = _valid_import_payload()
+        payload["devices"][0]["device_name"] = "温度計"
+        body = json.dumps(payload, ensure_ascii=False).encode(encoding)
+
+        response = client.post(
+            "/api/import", content=body, headers={**ADMIN_HEADERS, "Content-Type": "application/json"}
+        )
+
+        assert response.status_code == 200
+        assert data_store.devices["device-001"].device_name == "温度計"
+
+    @pytest.mark.parametrize("encoding", ["utf-8-sig", "utf-16", "utf-32"])
+    def test_import_rejects_double_bom(self, client, reset_data_store, encoding):
+        body = ("\ufeff" + json.dumps(_valid_import_payload())).encode(encoding)
+
+        response = client.post(
+            "/api/import", content=body, headers={**ADMIN_HEADERS, "Content-Type": "application/json"}
+        )
+
+        assert response.status_code == 422
+        assert data_store.devices == {}
+
+    def test_import_rejects_invalid_utf16(self, client, reset_data_store):
+        body = b'{\x00"\x00' + b"\x00\xd8"
+
+        response = client.post(
+            "/api/import", content=body, headers={**ADMIN_HEADERS, "Content-Type": "application/json"}
+        )
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["type"] == "json_invalid"
+
+    def test_import_ignores_unknown_fields_and_rejects_nan(self, client, reset_data_store):
+        payload = _valid_import_payload()
+        payload["padding"] = [{"a": 1}] * 1000
+        response = client.post("/api/import", json=payload, headers=ADMIN_HEADERS)
+        assert response.status_code == 200
+
+        body = json.dumps(_valid_import_payload()).replace("25.5", "NaN").encode()
+        response = client.post(
+            "/api/import", content=body, headers={**ADMIN_HEADERS, "Content-Type": "application/json"}
+        )
+        assert response.status_code == 422
+
+    def test_import_stops_validation_at_first_invalid_item(self, client, reset_data_store):
+        bad = {"timestamp": "x", "temperature": 999, "humidity": 999, "battery": 999}
+        payload = {
+            "devices": [
+                {"device_id": f"device-{i}", "device_name": "M", "device_type": "Meter", "readings": [bad] * 100}
+                for i in range(10)
+            ]
+        }
+
+        response = client.post("/api/import", json=payload, headers=ADMIN_HEADERS)
+
+        assert response.status_code == 422
+        errors = response.json()["detail"]
+        assert len(errors) == 3
+        assert all(err["loc"][:5] == ["body", "devices", 0, "readings", 0] for err in errors)
+        assert data_store.devices == {}
+
+    @pytest.mark.parametrize(
+        "field,value",
+        [
+            ("temperature", -999),
+            ("temperature", 1000),
+            ("humidity", -1),
+            ("humidity", 101),
+            ("battery", -1),
+            ("battery", 101),
+        ],
+    )
+    def test_import_rejects_out_of_range_reading(self, client, reset_data_store, field, value):
+        payload = _valid_import_payload()
+        payload["devices"][0]["readings"][0][field] = value
+
+        response = client.post("/api/import", json=payload, headers=ADMIN_HEADERS)
+
+        assert response.status_code == 422
+        assert data_store.devices == {}
+
+    @pytest.mark.parametrize(
+        "field,value",
+        [
+            ("current_temperature", -999),
+            ("current_humidity", 150),
+            ("battery", 200),
+        ],
+    )
+    def test_import_rejects_out_of_range_device_values(self, client, reset_data_store, field, value):
+        payload = _valid_import_payload()
+        payload["devices"][0][field] = value
+
+        response = client.post("/api/import", json=payload, headers=ADMIN_HEADERS)
+
+        assert response.status_code == 422
+        assert data_store.devices == {}
+
+    def test_import_rejects_empty_device_id(self, client, reset_data_store):
+        payload = _valid_import_payload(device_id="")
+
+        response = client.post("/api/import", json=payload, headers=ADMIN_HEADERS)
+
+        assert response.status_code == 422
+
+    def test_import_accepts_boundary_values(self, client, reset_data_store):
+        payload = _valid_import_payload()
+        payload["devices"][0]["readings"] = [
+            {"timestamp": "2024-01-01T11:00:00Z", "temperature": main_module.IMPORT_MIN_TEMPERATURE, "humidity": 0, "battery": 0},
+            {"timestamp": "2024-01-01T12:00:00Z", "temperature": main_module.IMPORT_MAX_TEMPERATURE, "humidity": 100, "battery": 100},
+        ]
+
+        response = client.post("/api/import", json=payload, headers=ADMIN_HEADERS)
+
+        assert response.status_code == 200
+        assert response.json()["imported_readings"] == 2
+
+    def test_import_rejects_invalid_json(self, client, reset_data_store):
+        response = client.post(
+            "/api/import",
+            content=b"{not json",
+            headers={**ADMIN_HEADERS, "Content-Type": "application/json"},
+        )
+
+        assert response.status_code == 422
+
+    def test_import_rejects_invalid_utf8(self, client, reset_data_store):
+        response = client.post(
+            "/api/import",
+            content=b'{"devices": [{"device_id": "\xff\xfe"}]}',
+            headers={**ADMIN_HEADERS, "Content-Type": "application/json"},
+        )
+
+        assert response.status_code == 422
+        assert data_store.devices == {}
+
+    @pytest.mark.parametrize("field", ["device_id", "device_name"])
+    def test_import_rejects_lone_surrogate(self, client, reset_data_store, field):
+        payload = _valid_import_payload()
+        payload["devices"][0][field] = "PLACEHOLDER"
+        body = json.dumps(payload).replace("PLACEHOLDER", "\\ud800x").encode("ascii")
+
+        response = client.post(
+            "/api/import",
+            content=body,
+            headers={**ADMIN_HEADERS, "Content-Type": "application/json"},
+        )
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["type"] == "json_invalid"
+        assert data_store.devices == {}
+
+    def test_import_accepts_utf8_bom(self, client, reset_data_store):
+        body = b"\xef\xbb\xbf" + json.dumps(_valid_import_payload()).encode("utf-8")
+
+        response = client.post(
+            "/api/import",
+            content=body,
+            headers={**ADMIN_HEADERS, "Content-Type": "application/json"},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["imported_devices"] == 1
+
+    def test_import_validation_error_loc_has_body_prefix(self, client, reset_data_store):
+        payload = _valid_import_payload()
+        payload["devices"][0]["readings"][0]["temperature"] = -999
+
+        response = client.post("/api/import", json=payload, headers=ADMIN_HEADERS)
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == ["body", "devices", 0, "readings", 0, "temperature"]
+
+    def test_import_rejects_body_over_size_limit(self, client, reset_data_store, monkeypatch):
+        monkeypatch.setattr(main_module, "IMPORT_MAX_BODY_BYTES", 64)
+
+        response = client.post("/api/import", json=_valid_import_payload(), headers=ADMIN_HEADERS)
+
+        assert response.status_code == 413
+        assert data_store.devices == {}
+
+    def test_import_rejects_streamed_body_over_size_limit(self, client, reset_data_store, monkeypatch):
+        monkeypatch.setattr(main_module, "IMPORT_MAX_BODY_BYTES", 64)
+
+        def chunks():
+            yield b'{"devices": ['
+            yield b" " * 128
+            yield b"]}"
+
+        response = client.post(
+            "/api/import",
+            content=chunks(),
+            headers={**ADMIN_HEADERS, "Content-Type": "application/json"},
+        )
+
+        assert response.status_code == 413
+        assert data_store.devices == {}
+
+
+class TestImportDataBodyNotReadBeforeAuth:
+    @staticmethod
+    def _spy_client(received: list) -> TestClient:
+        async def spy_app(scope, receive, send):
+            async def spy_receive():
+                message = await receive()
+                if message["type"] == "http.request":
+                    received.append(message)
+                return message
+
+            await main_module.app(scope, spy_receive, send)
+
+        return TestClient(spy_app)
+
+    def test_unauthenticated_request_never_receives_body(self, reset_data_store, admin_token):
+        received: list = []
+
+        response = self._spy_client(received).post("/api/import", json=_valid_import_payload())
+
+        assert response.status_code == 401
+        assert received == []
+
+    def test_authenticated_request_receives_body(self, reset_data_store, admin_token):
+        received: list = []
+
+        response = self._spy_client(received).post(
+            "/api/import", json=_valid_import_payload(), headers=ADMIN_HEADERS
+        )
+
+        assert response.status_code == 200
+        assert received != []
+
+    def test_unauthenticated_request_does_not_read_body(self, client, reset_data_store, admin_token):
+        with patch.object(main_module, "_read_body_with_limit", AsyncMock()) as read_body:
+            response = client.post("/api/import", json=_valid_import_payload())
+
+        assert response.status_code == 401
+        read_body.assert_not_called()
+
+    def test_disabled_endpoint_does_not_read_body(self, client, reset_data_store, monkeypatch):
+        monkeypatch.delenv("ADMIN_API_TOKEN", raising=False)
+        with patch.object(main_module, "_read_body_with_limit", AsyncMock()) as read_body:
+            response = client.post("/api/import", json=_valid_import_payload(), headers=ADMIN_HEADERS)
+
+        assert response.status_code == 404
+        read_body.assert_not_called()
+
+
+class TestImportDataOpenAPI:
+    def test_import_request_body_documented(self, client):
+        schema = client.get("/openapi.json").json()
+        request_body = schema["paths"]["/api/import"]["post"]["requestBody"]
+
+        assert request_body["required"] is True
+        body_schema = request_body["content"]["application/json"]["schema"]
+        assert body_schema["required"] == ["devices"]
+        assert "$ref" not in str(body_schema)
+        reading = body_schema["properties"]["devices"]["items"]["properties"]["readings"]["items"]
+        assert reading["properties"]["temperature"]["minimum"] == main_module.IMPORT_MIN_TEMPERATURE
+        assert reading["properties"]["timestamp"]["examples"] == ["2024-01-01T12:00:00Z"]

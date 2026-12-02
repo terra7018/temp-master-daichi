@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 .venv/
 *.db
+admin_token.env
+auth_header.txt
+.env

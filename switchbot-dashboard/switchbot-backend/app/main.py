@@ -2,6 +2,7 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import json
 import logging
 import os
 import time
@@ -16,13 +17,15 @@ import httpx
 from dotenv import load_dotenv
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, ValidationError
 from starlette.background import BackgroundTask
 
 from app.alerts import post_error_alert
+from app.auth import require_admin_token
 
 load_dotenv()
 
@@ -752,32 +755,123 @@ async def get_latency_stats_endpoint(
     return stats
 
 
+IMPORT_MAX_DEVICES = 100
+IMPORT_MAX_READINGS_PER_DEVICE = 10000
+IMPORT_MIN_TEMPERATURE = -50.0
+IMPORT_MAX_TEMPERATURE = 100.0
+IMPORT_MAX_BODY_BYTES = 10 * 1024 * 1024
+
+
 class ImportReadingData(BaseModel):
-    timestamp: str
-    temperature: float
-    humidity: int
-    battery: Optional[int] = None
+    timestamp: str = Field(max_length=64, description="ISO 8601 datetime", examples=["2024-01-01T12:00:00Z"])
+    temperature: float = Field(ge=IMPORT_MIN_TEMPERATURE, le=IMPORT_MAX_TEMPERATURE)
+    humidity: int = Field(ge=0, le=100)
+    battery: Optional[int] = Field(default=None, ge=0, le=100)
 
 
 class ImportDeviceData(BaseModel):
-    device_id: str
-    device_name: str
-    device_type: str
-    hub_device_id: Optional[str] = None
-    current_temperature: Optional[float] = None
-    current_humidity: Optional[int] = None
-    battery: Optional[int] = None
-    last_updated: Optional[str] = None
-    readings: list[ImportReadingData] = []
+    device_id: str = Field(min_length=1, max_length=128)
+    device_name: str = Field(max_length=256)
+    device_type: str = Field(max_length=64)
+    hub_device_id: Optional[str] = Field(default=None, max_length=128)
+    current_temperature: Optional[float] = Field(default=None, ge=IMPORT_MIN_TEMPERATURE, le=IMPORT_MAX_TEMPERATURE)
+    current_humidity: Optional[int] = Field(default=None, ge=0, le=100)
+    battery: Optional[int] = Field(default=None, ge=0, le=100)
+    last_updated: Optional[str] = Field(
+        default=None, max_length=64, description="ISO 8601 datetime", examples=["2024-01-01T12:00:00Z"]
+    )
+    # fail_fast: 最初の不正な要素で検証を止め、大量の検証エラーでメモリを使い切らないようにする
+    readings: list[ImportReadingData] = Field(
+        default_factory=list, max_length=IMPORT_MAX_READINGS_PER_DEVICE, fail_fast=True
+    )
 
 
 class ImportData(BaseModel):
-    devices: list[ImportDeviceData]
+    devices: list[ImportDeviceData] = Field(max_length=IMPORT_MAX_DEVICES, fail_fast=True)
 
 
-@app.post("/api/import")
-async def import_data(data: ImportData):
+def _json_safe_input(value):
+    """NaN/Infinity などエラー応答の JSON 化で 500 になる入力値を None に置き換える"""
+    try:
+        json.dumps(value, allow_nan=False)
+    except (TypeError, ValueError):
+        return None
+    return value
+
+
+async def _read_body_with_limit(request: Request, limit: int) -> bytes:
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            declared = int(content_length)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid Content-Length header")
+        if declared > limit:
+            raise HTTPException(status_code=413, detail="Request body too large")
+
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > limit:
+            raise HTTPException(status_code=413, detail="Request body too large")
+    return bytes(body)
+
+
+def _inline_json_schema_refs(schema: dict) -> dict:
+    defs = schema.pop("$defs", {})
+
+    def resolve(node):
+        if isinstance(node, dict):
+            ref = node.get("$ref")
+            if isinstance(ref, str) and ref.startswith("#/$defs/"):
+                return resolve(defs[ref.split("/")[-1]])
+            return {key: resolve(value) for key, value in node.items()}
+        if isinstance(node, list):
+            return [resolve(item) for item in node]
+        return node
+
+    return resolve(schema)
+
+
+@app.post(
+    "/api/import",
+    dependencies=[Depends(require_admin_token)],
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {"application/json": {"schema": _inline_json_schema_refs(ImportData.model_json_schema())}},
+        }
+    },
+)
+async def import_data(request: Request):
     """Import historical data from another backend instance."""
+    # 認証依存を通過した後にだけ本文を読み込むため、本文はパラメータで受け取らない
+    body = await _read_body_with_limit(request, IMPORT_MAX_BODY_BYTES)
+    # 元の本文（bytes）をエラー応答に含めると 500 になり得るため固定値を返す
+    json_invalid = RequestValidationError(
+        [{"type": "json_invalid", "loc": ("body",), "msg": "JSON decode error", "input": {}}]
+    )
+    # json.loads と同様に UTF-16/UTF-32 も受け付けるため、UTF-8 以外は UTF-8 に変換する
+    encoding = json.detect_encoding(body)
+    if encoding == "utf-8-sig":
+        body = body[3:]
+    elif encoding != "utf-8":
+        try:
+            body = body.decode(encoding).encode("utf-8")
+        except UnicodeError:
+            raise json_invalid
+    # Pydantic の JSON パーサーで直接検証し、未使用フィールドを Python オブジェクトに展開しない。
+    # 不正な UTF-8 や孤立サロゲートもここで json_invalid として拒否される
+    try:
+        data = ImportData.model_validate_json(body)
+    except ValidationError as e:
+        errors = e.errors(include_url=False)
+        if any(err["type"] == "json_invalid" for err in errors):
+            raise json_invalid
+        raise RequestValidationError(
+            [{**err, "loc": ("body", *err["loc"]), "input": _json_safe_input(err.get("input"))} for err in errors]
+        )
+
     imported_devices = 0
     imported_readings = 0
     
