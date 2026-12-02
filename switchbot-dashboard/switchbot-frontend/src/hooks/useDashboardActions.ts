@@ -31,8 +31,12 @@ function saveBlob(blob: Blob, filename: string) {
 
 export function useDownloadBackup() {
   return useMutation({
-    mutationFn: api.downloadBackup,
-    onSuccess: ({ blob, filename }) => saveBlob(blob, filename),
+    // Save inside mutationFn so the Blob is not retained as mutation data.
+    mutationFn: async () => {
+      const { blob, filename } = await api.downloadBackup()
+      saveBlob(blob, filename)
+      return filename
+    },
     onError: (error) => showToast(`Failed to download backup: ${describeError(error)}`, 'error', 'backup'),
   })
 }
