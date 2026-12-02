@@ -40,6 +40,7 @@ export function Navbar({ connection }: NavbarProps) {
             <span className={styles.themeLabelText}>テーマ</span>
             <select
               className={styles.themeSelect}
+              aria-label="テーマ"
               value={preference}
               onChange={(e) => setPreference(e.target.value as ThemePreference)}
               data-testid="theme-select"
